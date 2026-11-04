@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Fetch NYC-metro entry-level DevOps/Cloud/Linux/Support leads from public ATS boards."""
+import json, re, time, html, os, sys, urllib.request, urllib.error
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATE = os.path.join(HERE, ".seen.json")
+OUT = os.path.join(HERE, "latest.json")
+
+GREENHOUSE = """datadog mongodb squarespace etsy peloton betterment oscar twosigma janestreet spotify
+cockroachlabs grafanalabs vimeo justworks flatironhealth olo nerdwallet compass seatgeek
+hudsonrivertrading drw virtu point72 schonfeld digitalocean taboola yext zocdoc lyft stripe
+airbnb dropbox cloudflare elastic newrelic twilio okta pagerduty gitlab braze amplitude chainalysis
+paxos gemini blockchain ripple clear calm thetradedesk doubleverify adyen affirm brex mercury chime
+robinhood sofi toast pinterest reddit discord duolingo figma asana airtable vercel tripadvisor
+glossier harrys movableink axios thenewyorktimes voxmedia hearst insider coinbase databricks samsara
+fastly anthropic scaleai instacart canonical mozilla sourcegraph chainguard rubrik lattice gusto
+abnormalsecurity huntress tanium expel redcanary recordedfuture intercom harness attentive nuna
+capitalrx medidata ziprecruiter squarespace wikimedia cohere hellofresh nextdoor bitwarden
+kasasolutions crowdstrike sentinelone netskope bugcrowd hackerone jumpcloud fleetio
+zscaler appian sprinklr dataiku esri tempus cedar hometap kustomer clubhouse thinkific automattic
+smartsheet dialpad 1password grammarly webflow zapier honeycomb launchdarkly netlify algolia
+yieldstreet stash greenlight goldmansachs""".split()
+LEVER = """palantir kensho spotify ro hinge mlb wealthfront cityblock headway dailypay kargo bounteous
+attentive nymag plaid veeva binance kraken toptal gohighlevel""".split()
+ASHBY = """ramp hebbia clay modal linear vanta mercury openai sigma retool supabase replit plaid deel
+1password rippling notion posthog tailscale elevenlabs perplexity hex cohere harvey writer
+zapier cursor runway sardine persona chainguard drata secureframe abacus airtable""".split()
+
+RELEVANT = r"devops|dev ops|\bsre\b|site reliability|cloud|linux|unix|sys ?admin|systems? (administrator|engineer|analyst|integrat)|infrastructure|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network|production engineer|reliability|operations engineer|security|cyber|\bsoc\b|threat|incident response|vulnerability|identity|\biam\b|database|\bdba\b|implementation|integration|solutions engineer|onboarding engineer|deployment engineer|project coordinator|program coordinator|project associate|hardware|data ?cent(er|re)|field (service|engineer)|ai ops|ai operations|technical operations|tech ops"
+TITLE_RE = re.compile(RELEVANT, re.I)
+SENIOR_RE = re.compile(r"\b(senior|sr\.?|staff|principal|lead|leader|manager|director|head|architect|vp|vice president|chief|ii|iii|iv)\b|managing", re.I)
+CODING_RE = re.compile(r"software|developer|\bswe\b|back[- ]?end|front[- ]?end|full[- ]?stack|mobile|\bios\b|android|machine learning|\bml\b|data scien|research (engineer|scientist)|applied scientist|data engineer|analytics engineer|programmer|compiler|web engineer|game|firmware|kernel|product engineer|member of technical staff", re.I)
+NONTECH_RE = re.compile(r"talent network|intern\b|internship|fellow|phd|finance|fp&a|sales|account (executive|director)|marketing|recruit|legal|counsel|attorney|payroll|accountant|policy|communications", re.I)
+ENTRY_RE = re.compile(r"\b(entry|junior|jr\.?|new grad|graduate|early career|associate|apprentice|tier ?1|level ?1|i)\b|university|campus|rotational", re.I)
+NYC_RE = re.compile(r"new york|nyc|\bny\b|manhattan|brooklyn|queens", re.I)
+REMOTE_RE = re.compile(r"remote|anywhere|distributed", re.I)
+NONUS_RE = re.compile(r"emea|europe|\buk\b|united kingdom|london|canada|india|latam|apac|brazil|mexico|germany|poland|spain|portugal|ireland|australia|japan|singapore|israel|netherlands|france|argentina|colombia|philippines|hungary|budapest|ontario|toronto|korea|sweden|emirates|dubai|\beea\b|czech|romania|switzerland|zurich|denmark|finland|norway|italy|china|taiwan|vietnam|south africa|nigeria|kenya|new zealand|chile|peru|vancouver|berlin|paris|amsterdam|tokyo|sydney|bangalore", re.I)
+US_RE = re.compile(r"\bus\b|u\.s\.|usa|united states|americas|north america|\bus[- ]", re.I)
+
+CATS = [("Security", r"security|cyber|\bsoc\b|threat|incident|vulnerab|identity|\biam\b"),
+        ("Networking", r"network|\bnoc\b"),
+        ("Databases", r"database|\bdba\b"),
+        ("Integration/PM", r"implementation|integration|solutions engineer|onboarding|deployment engineer|coordinator|project|program|forward deployed|field engineer"),
+        ("Hardware", r"hardware|data ?cent|field service"),
+        ("Support/IT", r"support|help ?desk|service desk|desktop|\bit\b|information technology|customer engineer|technical operations|tech ops"),
+        ("Sysadmin/Linux", r"linux|unix|sys ?admin|systems"),
+        ("DevOps/Cloud", r".")]
+
+NUMW = {"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eight":8,"nine":9,"ten":10,"twelve":12,"fifteen":15}
+NUM = r"(\d{1,2}|" + "|".join(NUMW) + r")"
+YEARS_RE = re.compile(NUM + r"\s*(?:\(\d+\)\s*)?(\+|plus|or more|to\s*" + NUM + r"|[-–]\s*" + NUM + r")?\s*\+?\s*(?:years|yrs|year)", re.I)
+PREF_RE = re.compile(r"preferred|nice to have|is a plus|a bonus|bonus points", re.I)
+
+def years_req(desc):
+    """Return (min required years or None, earliest-mention note)."""
+    req, low = [], []
+    for m in YEARS_RE.finditer(desc):
+        after = desc[m.end():m.end()+90].lower()
+        before = desc[max(0, m.start()-60):m.start()].lower()
+        if "experience" not in after and "experience" not in before: continue
+        if re.search(r"(company|founded|history|old|ago|in business|track record)", after[:40]): continue
+        n = m.group(1).lower(); n = NUMW.get(n, None) if not n.isdigit() else int(n)
+        if n is None or n > 20: continue
+        sent = desc[max(0, m.start()-120):m.end()+120]
+        if n <= 2: low.append(n)
+        elif not PREF_RE.search(sent): req.append(n)
+    return (min(req) if req else None), (min(low) if low else None)
+
+def parse_pay(text):
+    """Return (min,max) annual USD from first $ range in text, or (None,None)."""
+    m = re.search(r"\$\s?(\d{2,3}(?:,\d{3})+|\d{2,3}(?:\.\d)?\s?[kK])\s*(?:[-–—]|to)\s*(?:USD\s*)?(?:[A-Z]{1,3})?\$?\s?(\d{2,3}(?:,\d{3})+|\d{2,3}(?:\.\d)?\s?[kK])", text)
+    if not m: return None, None
+    def v(x):
+        x = x.replace(",", "").replace(" ", "")
+        return float(x[:-1]) * 1000 if x[-1] in "kK" else float(x)
+    a, b = v(m.group(1)), v(m.group(2))
+    return (a, b) if a >= 20000 else (None, None)
+
+# Firms known to pay new grads >= $150K but posting no salary: skip entirely.
+EXCLUDE_COMPANIES = {"jane street", "janestreet"}
+
+def get(url, timeout=30):
+    for a in range(3):
+        try: return _get(url, timeout)
+        except urllib.error.HTTPError as e:
+            if e.code == 404: raise
+            time.sleep(2)
+    return _get(url, timeout)
+
+def _get(url, timeout):
+    req = urllib.request.Request(url, headers={"User-Agent": "job-leads-mvp/0.1"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+def strip(s):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html.unescape(html.unescape(s or "")))).strip()
+
+def gh(tok):
+    d = get(f"https://boards-api.greenhouse.io/v1/boards/{tok}/jobs?content=true")
+    co = None
+    for j in d.get("jobs", []):
+        co = co or j.get("company_name") or tok
+        yield dict(id=f"gh:{tok}:{j['id']}", title=j["title"], company=j.get("company_name") or tok,
+                   location=(j.get("location") or {}).get("name", ""), url=j.get("absolute_url"),
+                   posted=(j.get("updated_at") or "")[:10], desc=strip(j.get("content")), salary="", source="Greenhouse")
+
+def lv(tok):
+    for j in get(f"https://api.lever.co/v0/postings/{tok}?mode=json"):
+        c = j.get("categories") or {}
+        locs = [c.get("location") or ""] + (c.get("allLocations") or [])
+        sr = j.get("salaryRange") or {}
+        sal = f"{sr.get('currency','')} {sr.get('min'):,}–{sr.get('max'):,}" if sr.get("min") else ""
+        ts = j.get("createdAt")
+        yield dict(id=f"lv:{tok}:{j['id']}", title=j["text"], company=tok.capitalize(),
+                   location="; ".join(dict.fromkeys(l for l in locs if l)) + (" (" + j.get("workplaceType","") + ")" if j.get("workplaceType") else ""),
+                   url=j.get("hostedUrl"), posted=datetime.fromtimestamp(ts/1000, timezone.utc).strftime("%Y-%m-%d") if ts else "",
+                   desc=strip(j.get("descriptionPlain") or j.get("description")) + " " + strip(" ".join(l.get("content","") for l in j.get("lists") or [])),
+                   salary=sal, source="Lever")
+
+def ash(tok):
+    d = get(f"https://api.ashbyhq.com/posting-api/job-board/{tok}?includeCompensation=true")
+    for j in d.get("jobs", []):
+        locs = [j.get("location") or ""] + [s.get("location","") for s in j.get("secondaryLocations") or []]
+        comp = (j.get("compensation") or {}).get("compensationTierSummary") or ""
+        yield dict(id=f"ab:{tok}:{j['id']}", title=j["title"], company=tok.replace("-"," ").title(),
+                   location="; ".join(dict.fromkeys(l for l in locs if l)) + (" (" + j.get("workplaceType","") + ")" if j.get("workplaceType") else ""),
+                   url=j.get("jobUrl"), posted=(j.get("publishedAt") or "")[:10],
+                   desc=strip(j.get("descriptionPlain") or j.get("descriptionHtml")), salary=comp, source="Ashby")
+
+def hn():
+    d = get("https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&query=who%20is%20hiring")
+    sid = next(h["objectID"] for h in d["hits"] if "who is hiring" in h["title"].lower())
+    item = get(f"https://hn.algolia.com/api/v1/items/{sid}", timeout=40)
+    for c in item.get("children", []):
+        t = strip(c.get("text"))
+        if not t: continue
+        first = t.split(" | ")
+        yield dict(id=f"hn:{c['id']}", title=" | ".join(first[1:3])[:120] if len(first) > 1 else t[:120],
+                   company=first[0][:60], location=t[:300], url=f"https://news.ycombinator.com/item?id={c['id']}",
+                   posted=(c.get("created_at") or "")[:10], desc=t, salary="", source="HN Who is hiring")
+
+def loc_class(loc):
+    if NYC_RE.search(loc): return "NYC"
+    if REMOTE_RE.search(loc):
+        if US_RE.search(loc) or not NONUS_RE.search(loc): return "Remote"
+    return None
+
+def evaluate(j):
+    title = j["title"].strip()
+    if j["source"].startswith("HN"):
+        head = j["desc"][:250]
+        if not TITLE_RE.search(head) or CODING_RE.search(head): return None, "coding/irrelevant"
+        if SENIOR_RE.search(head): return None, "senior title"
+        lc = "NYC" if NYC_RE.search(head) else ("Remote" if REMOTE_RE.search(head) and not NONUS_RE.search(head) else None)
+        if not lc: return None, "location"
+    else:
+        if NONTECH_RE.search(title) or not TITLE_RE.search(title): return None, "irrelevant title"
+        if CODING_RE.search(title) and not re.search(r"support", title, re.I): return None, "coding role"
+        if SENIOR_RE.search(title): return None, "senior title"
+        lc = loc_class(j["location"])
+        if not lc: return None, "location"
+    yr, low = years_req(j["desc"])
+    if yr is not None and yr >= 3: return None, "experience"
+    pmin, pmax = (None, None)
+    if j["salary"]: pmin, pmax = parse_pay(j["salary"])
+    if pmin is None: pmin, pmax = parse_pay(j["desc"])
+    if pmin is not None and pmin >= 150000: return None, "pay"
+    score, notes = 0, []
+    if ENTRY_RE.search(title) or re.search(r"new grad|entry[- ]level|early career|recent grad", j["desc"], re.I):
+        score += 3; notes.append("entry-level / new grad")
+    if low is not None: score += 1; notes.append(f"asks {low}+ yrs")
+    elif yr is None: notes.append("no years req. found")
+    if re.search(r"devops|sre|site reliability|linux|cloud|sys ?admin|support|security|network", title, re.I): score += 2
+    else: score += 1
+    try:
+        age = (datetime.now(timezone.utc).date() - datetime.strptime(j["posted"], "%Y-%m-%d").date()).days
+        score += 2 if age <= 7 else 1 if age <= 30 else -1 if age > 180 else 0
+    except Exception: pass
+    if pmin is not None:
+        j["salary"] = f"${pmin/1000:.0f}K–${pmax/1000:.0f}K"
+        if pmax >= 150000: notes.append("top of range ≥$150K")
+    cat = next(c for c, rx in CATS if re.search(rx, title if not j["source"].startswith("HN") else j["desc"][:250], re.I))
+    j.update(score=score, notes=", ".join(notes), category=cat, loc_class=lc)
+    return j, "kept"
+
+def main():
+    t0 = time.time()
+    tasks = [("Greenhouse", gh, t) for t in dict.fromkeys(GREENHOUSE)] + [("Lever", lv, t) for t in LEVER] + [("Ashby", ash, t) for t in ASHBY]
+    def run(task):
+        src, fn, tok = task
+        try: return src, tok, list(fn(tok))
+        except Exception: return src, tok, None
+    with ThreadPoolExecutor(16) as ex: results = list(ex.map(run, tasks))
+    # HN Who-is-hiring disabled: free-text posts were mostly coding roles and too noisy to filter.
+    stats = {"sources": {}, "rejected": {}, "boards_ok": [], "boards_failed": 0, "postings_scanned": 0}
+    leads = []
+    for src, tok, jobs in results:
+        s = stats["sources"].setdefault(src, {"boards_ok": 0, "postings": 0, "leads": 0})
+        if jobs is None: stats["boards_failed"] += 1; continue
+        s["boards_ok"] += 1; s["postings"] += len(jobs); stats["boards_ok"].append(f"{src}:{tok}")
+        stats["postings_scanned"] += len(jobs)
+        for j in jobs:
+            if j["company"].strip().lower() in EXCLUDE_COMPANIES or tok in EXCLUDE_COMPANIES:
+                stats["rejected"]["excluded company"] = stats["rejected"].get("excluded company", 0) + 1; continue
+            r, why = evaluate(j)
+            if not r: stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
+            if r: leads.append(r); s["leads"] += 1
+    seen_keys, uniq = set(), []
+    for l in sorted(leads, key=lambda x: -x["score"]):
+        k = (l["company"].lower(), l["title"].lower(), l["location"].lower())
+        if k not in seen_keys: seen_keys.add(k); uniq.append(l)
+    seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
+    first_run = not seen
+    today = datetime.now().strftime("%Y-%m-%d")
+    for l in uniq:
+        l["new"] = l["id"] not in seen
+        seen.setdefault(l["id"], today)
+        l.pop("desc", None)
+    uniq.sort(key=lambda x: (-x["score"], x["posted"] or ""), reverse=False)
+    uniq.sort(key=lambda x: (x["score"], x["posted"] or ""), reverse=True)
+    json.dump(seen, open(STATE, "w"))
+    stats.update(run_at=datetime.now().isoformat(timespec="minutes"), seconds=round(time.time() - t0, 1),
+                 leads=len(uniq), new=sum(l["new"] for l in uniq), first_run=first_run)
+    json.dump({"stats": stats, "leads": uniq}, open(OUT, "w"), indent=1)
+    print(json.dumps({k: v for k, v in stats.items() if k != "boards_ok"}, indent=1))
+
+if __name__ == "__main__": main()
