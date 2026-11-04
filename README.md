@@ -9,7 +9,11 @@ list (edit the lists at the top of the script; failing slugs are skipped), plus 
 Hacker News "Who is hiring" thread via the Algolia API.
 
 Filters: relevant title keywords; drops senior/staff/lead/manager/II/III etc., non-tech titles,
-and postings asking 3+ years (unless the title says junior/entry). Location must mention NYC
+and postings whose full ad requires more than 2 years (2+, 2-4 OK; 3+, 3-5, 'at least three' dropped; 'preferred' ignored). Location must mention NYC
 metro (pure-remote counted but skipped). Score = entry-level signal + keyword fit + recency.
 
-Excluded companies (`EXCLUDE_COMPANIES` in fetch_jobs.py): Jane Street — pays new grads well over $150K but posts no salary.
+Jane Street rule: Jane Street roles are kept only if the ad is explicitly for new/recent grads
+("new grad", "recent graduate", "graduating with", "entry level", "early career", "2026/2027 grad")
+or explicitly requires at most 2 years. For those the $150K pay cap is skipped. All other filters
+(no coding/senior titles, no interns, NYC/remote, relevant categories) still apply.
+Pay cap: drop roles whose posted minimum is >= $150K (unknown pay kept).

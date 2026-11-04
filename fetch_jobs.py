@@ -32,7 +32,7 @@ RELEVANT = r"devops|dev ops|\bsre\b|site reliability|cloud|linux|unix|sys ?admin
 TITLE_RE = re.compile(RELEVANT, re.I)
 SENIOR_RE = re.compile(r"\b(senior|sr\.?|staff|principal|lead|leader|manager|director|head|architect|vp|vice president|chief|ii|iii|iv)\b|managing", re.I)
 CODING_RE = re.compile(r"software|developer|\bswe\b|back[- ]?end|front[- ]?end|full[- ]?stack|mobile|\bios\b|android|machine learning|\bml\b|data scien|research (engineer|scientist)|applied scientist|data engineer|analytics engineer|programmer|compiler|web engineer|game|firmware|kernel|product engineer|member of technical staff", re.I)
-NONTECH_RE = re.compile(r"talent network|intern\b|internship|fellow|phd|finance|fp&a|sales|account (executive|director)|marketing|recruit|legal|counsel|attorney|payroll|accountant|policy|communications", re.I)
+NONTECH_RE = re.compile(r"talent|intern\b|internship|fellow|phd|finance|fp&a|sales|account (executive|director)|marketing|recruit|legal|counsel|attorney|payroll|accountant|policy|communications", re.I)
 ENTRY_RE = re.compile(r"\b(entry|junior|jr\.?|new grad|graduate|early career|associate|apprentice|tier ?1|level ?1|i)\b|university|campus|rotational", re.I)
 NYC_RE = re.compile(r"new york|nyc|\bny\b|manhattan|brooklyn|queens", re.I)
 REMOTE_RE = re.compile(r"remote|anywhere|distributed", re.I)
@@ -79,7 +79,7 @@ def parse_pay(text):
     return (a, b) if a >= 20000 else (None, None)
 
 # Firms known to pay new grads >= $150K but posting no salary: skip entirely.
-EXCLUDE_COMPANIES = {"jane street", "janestreet"}
+EXCLUDE_COMPANIES = set()  # Jane Street now handled by a special rule in evaluate()
 
 def get(url, timeout=30):
     for a in range(3):
@@ -162,11 +162,14 @@ def evaluate(j):
         lc = loc_class(j["location"])
         if not lc: return None, "location"
     yr, low = years_req(j["desc"])
-    if yr is not None and yr >= 3: return None, "experience"
+    if yr is not None and yr > 2: return None, "experience"
+    js = j["company"].strip().lower() == "jane street"
+    if js and not (re.search(r"new grad|recent(ly)? grad|entry[- ]level|early career|graduating with|university grad|20(26|27) grad", title + " " + j["desc"], re.I) or (low is not None and yr is None)):
+        return None, "jane street not entry-level"
     pmin, pmax = (None, None)
     if j["salary"]: pmin, pmax = parse_pay(j["salary"])
     if pmin is None: pmin, pmax = parse_pay(j["desc"])
-    if pmin is not None and pmin >= 150000: return None, "pay"
+    if pmin is not None and pmin >= 150000 and not js: return None, "pay"
     score, notes = 0, []
     if ENTRY_RE.search(title) or re.search(r"new grad|entry[- ]level|early career|recent grad", j["desc"], re.I):
         score += 3; notes.append("entry-level / new grad")
