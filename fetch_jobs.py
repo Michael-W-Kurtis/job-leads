@@ -28,7 +28,7 @@ ASHBY = """ramp hebbia clay modal linear vanta mercury openai sigma retool supab
 1password rippling notion posthog tailscale elevenlabs perplexity hex cohere harvey writer
 zapier cursor runway sardine persona chainguard drata secureframe abacus airtable""".split()
 
-RELEVANT = r"devops|dev ops|\bsre\b|site reliability|cloud|linux|unix|sys ?admin|systems? (administrator|engineer|analyst|integrat)|infrastructure|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network|production engineer|reliability|operations engineer|security|cyber|\bsoc\b|threat|incident response|vulnerability|identity|\biam\b|database|\bdba\b|implementation|integration|solutions engineer|onboarding engineer|deployment engineer|project coordinator|program coordinator|project associate|hardware|data ?cent(er|re)|field (service|engineer)|ai ops|ai operations|technical operations|tech ops"
+RELEVANT = r"windows engineer|devops|dev ops|\bsre\b|site reliability|cloud|linux|unix|sys ?admin|systems? (administrator|engineer|analyst|integrat)|infrastructure|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network|production engineer|reliability|operations engineer|security|cyber|\bsoc\b|threat|incident response|vulnerability|identity|\biam\b|database|\bdba\b|implementation|integration|solutions engineer|onboarding engineer|deployment engineer|project coordinator|program coordinator|project associate|hardware|data ?cent(er|re)|field (service|engineer)|ai ops|ai operations|technical operations|tech ops"
 TITLE_RE = re.compile(RELEVANT, re.I)
 SENIOR_RE = re.compile(r"\b(senior|sr\.?|staff|principal|lead|leader|manager|director|head|architect|vp|vice president|chief|ii|iii|iv)\b|managing", re.I)
 CODING_RE = re.compile(r"software|developer|\bswe\b|back[- ]?end|front[- ]?end|full[- ]?stack|mobile|\bios\b|android|machine learning|\bml\b|data scien|research (engineer|scientist)|applied scientist|data engineer|analytics engineer|programmer|compiler|web engineer|game|firmware|kernel|product engineer|member of technical staff", re.I)
@@ -45,7 +45,7 @@ CATS = [("Security", r"security|cyber|\bsoc\b|threat|incident|vulnerab|identity|
         ("Integration/PM", r"implementation|integration|solutions engineer|onboarding|deployment engineer|coordinator|project|program|forward deployed|field engineer"),
         ("Hardware", r"hardware|data ?cent|field service"),
         ("Support/IT", r"support|help ?desk|service desk|desktop|\bit\b|information technology|customer engineer|technical operations|tech ops"),
-        ("Sysadmin/Linux", r"linux|unix|sys ?admin|systems"),
+        ("Sysadmin/Linux", r"windows|linux|unix|sys ?admin|systems"),
         ("DevOps/Cloud", r".")]
 
 NUMW = {"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eight":8,"nine":9,"ten":10,"twelve":12,"fifteen":15}
@@ -164,14 +164,20 @@ def evaluate(j):
     yr, low = years_req(j["desc"])
     if yr is not None and yr > 2: return None, "experience"
     js = j["company"].strip().lower() == "jane street"
-    if js and not (re.search(r"new grad|recent(ly)? grad|entry[- ]level|early career|graduating with|university grad|20(26|27) grad", title + " " + j["desc"], re.I) or (low is not None and yr is None)):
-        return None, "jane street not entry-level"
+    js_note = None
+    if js:
+        if re.search(r"\bintern(ship)?s?\b", j["desc"][:600], re.I): return None, "jane street internship"
+        if re.search(r"quant|trader|research|compiler|recruit|machine learning|\bml\b", title, re.I): return None, "jane street out of field"
+        if re.search(r"new grad|recent(ly)? grad|entry[- ]level|early career|graduating with|university grad|20(26|27) grad", title + " " + j["desc"], re.I): js_note = "JS: new grad"
+        elif yr is None and low is None: js_note = "JS: no yrs stated"
+        elif low is not None and yr is None: js_note = None
+        else: return None, "jane street not entry-level"
     pmin, pmax = (None, None)
     if j["salary"]: pmin, pmax = parse_pay(j["salary"])
     if pmin is None: pmin, pmax = parse_pay(j["desc"])
     if pmin is not None and pmin >= 150000 and not js: return None, "pay"
     score, notes = 0, []
-    if ENTRY_RE.search(title) or re.search(r"new grad|entry[- ]level|early career|recent grad", j["desc"], re.I):
+    if ENTRY_RE.search(title) or re.search(r"new grad|entry[- ]level|early career|recent grad|graduating with", j["desc"], re.I):
         score += 3; notes.append("entry-level / new grad")
     if low is not None: score += 1; notes.append(f"asks {low}+ yrs")
     elif yr is None: notes.append("no years req. found")
@@ -185,6 +191,7 @@ def evaluate(j):
         j["salary"] = f"${pmin/1000:.0f}K–${pmax/1000:.0f}K"
         if pmax >= 150000: notes.append("top of range ≥$150K")
     cat = next(c for c, rx in CATS if re.search(rx, title if not j["source"].startswith("HN") else j["desc"][:250], re.I))
+    if js_note: notes.insert(0, js_note)
     j.update(score=score, notes=", ".join(notes), category=cat, loc_class=lc)
     return j, "kept"
 
@@ -227,6 +234,9 @@ def main():
     stats.update(run_at=datetime.now().isoformat(timespec="minutes"), seconds=round(time.time() - t0, 1),
                  leads=len(uniq), new=sum(l["new"] for l in uniq), first_run=first_run)
     json.dump({"stats": stats, "leads": uniq}, open(OUT, "w"), indent=1)
+    hist = os.path.join(HERE, "history"); os.makedirs(hist, exist_ok=True)
+    json.dump({"stats": stats, "leads": uniq}, open(os.path.join(hist, today + ".json"), "w"))
+    for f in sorted(os.listdir(hist))[:-30]: os.remove(os.path.join(hist, f))  # keep last 30 runs/days
     print(json.dumps({k: v for k, v in stats.items() if k != "boards_ok"}, indent=1))
 
 if __name__ == "__main__": main()

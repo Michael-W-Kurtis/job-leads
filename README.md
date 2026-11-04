@@ -14,6 +14,12 @@ metro (pure-remote counted but skipped). Score = entry-level signal + keyword fi
 
 Jane Street rule: Jane Street roles are kept only if the ad is explicitly for new/recent grads
 ("new grad", "recent graduate", "graduating with", "entry level", "early career", "2026/2027 grad")
-or explicitly requires at most 2 years. For those the $150K pay cap is skipped. All other filters
+or explicitly requires at most 2 years. Jane Street ads that state NO years requirement are also kept (flagged `JS: no yrs stated`); this exception is Jane Street only. Jane Street internships and quant/trader/research/ML/compiler/recruiting roles are dropped. For kept Jane Street roles the $150K pay cap is skipped. All other filters
 (no coding/senior titles, no interns, NYC/remote, relevant categories) still apply.
 Pay cap: drop roles whose posted minimum is >= $150K (unknown pay kept).
+
+Page: shows up to 100 top-ranked leads (all of them if fewer).
+History: each run also saves `history/YYYY-MM-DD.json` (gitignored; last 30 kept). The Page can embed up to
+the last 7 runs behind a "Past runs" selector (shown once there are 2+ runs).
+New flag: `.seen.json` records every job ID ever shown; a lead is "new" if its ID wasn't seen before.
+Every run still lists ALL currently-open matching jobs, not just new ones.
