@@ -3,6 +3,7 @@ Daily entry-level DevOps / Cloud / Linux / Sysadmin / IT-support leads in the NY
 
 Run: `python3 fetch_jobs.py` (stdlib only, ~25 s). Output: `latest.json` (leads + stats).
 State: `.seen.json` (gitignored) holds seen job IDs so later runs flag "new".
+Postings older than 6 months (182 days) are dropped; 121–182 days old are kept but noted "old post".
 
 Sources (no keys): public Greenhouse, Lever and Ashby job boards for a hand-picked company
 list (edit the lists at the top of the script; failing slugs are skipped), plus the latest

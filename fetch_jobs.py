@@ -176,6 +176,9 @@ def evaluate(j):
     if j["salary"]: pmin, pmax = parse_pay(j["salary"])
     if pmin is None: pmin, pmax = parse_pay(j["desc"])
     if pmin is not None and pmin >= 150000 and not js: return None, "pay"
+    try: age = (datetime.now(timezone.utc).date() - datetime.strptime(j["posted"], "%Y-%m-%d").date()).days
+    except Exception: age = None
+    if age is not None and age > 182: return None, "older than 6 months"
     score, notes = 0, []
     if ENTRY_RE.search(title) or re.search(r"new grad|entry[- ]level|early career|recent grad|graduating with", j["desc"], re.I):
         score += 3; notes.append("entry-level / new grad")
@@ -183,11 +186,9 @@ def evaluate(j):
     elif yr is None: notes.append("no years req. found")
     if re.search(r"devops|sre|site reliability|linux|cloud|sys ?admin|support|security|network", title, re.I): score += 2
     else: score += 1
-    try:
-        age = (datetime.now(timezone.utc).date() - datetime.strptime(j["posted"], "%Y-%m-%d").date()).days
-        score += 2 if age <= 7 else 1 if age <= 30 else -1 if age > 180 else 0
+    if age is not None:
+        score += 2 if age <= 7 else 1 if age <= 30 else 0
         if age > 120: notes.append("old post")
-    except Exception: pass
     if pmin is not None:
         j["salary"] = f"${pmin/1000:.0f}K–${pmax/1000:.0f}K"
         if pmax >= 150000: notes.append("top of range ≥$150K")
