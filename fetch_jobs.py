@@ -186,6 +186,7 @@ def evaluate(j):
     try:
         age = (datetime.now(timezone.utc).date() - datetime.strptime(j["posted"], "%Y-%m-%d").date()).days
         score += 2 if age <= 7 else 1 if age <= 30 else -1 if age > 180 else 0
+        if age > 120: notes.append("old post")
     except Exception: pass
     if pmin is not None:
         j["salary"] = f"${pmin/1000:.0f}K–${pmax/1000:.0f}K"
