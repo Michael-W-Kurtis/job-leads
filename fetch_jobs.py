@@ -44,15 +44,36 @@ QA_TITLE = (
     r"\bload\s+test(?:ers?|ing)?(?:\s+engineer)?\b"
 )
 RELEASE_TITLE = r"\brelease\s+engineer\b"
+# Systems / infrastructure / data center. The broader tokens already matched the
+# engineer titles; these name the engineer forms and the hyphenated data-center spelling.
+SYSTEMS_TITLE = r"systems? (?:administrator|engineers?|analyst|integrat)|\bsystems?\s+engineers?\b"
+INFRA_TITLE = r"infrastructure|\binfra\s+engineers?\b"
+DATACENTER_TITLE = r"data[-\s]?cent(?:er|re)"
+# Any solutions-architect title is senior unless it also has an explicit junior marker.
+SOLUTIONS_ARCHITECT_TITLE = r"\bsolutions\s+architects?\b"
+JUNIOR_SOLUTIONS_ARCHITECT = (
+    r"\b(?:(?:associate|junior|jr\.?|entry(?:[- ]level)?|new grad|early career|apprentice)\s+)+"
+    r"(?:(?:cloud|infrastructure|technical)\s+)?solutions\s+architects?\b"
+    r"|\bsolutions\s+architects?\s*[,/(\-–—]*\s*(?:associate|junior|jr\.?|entry(?:[- ]level)?|new grad|early career|apprentice)\b"
+    r"|\b(?:(?:cloud|infrastructure|technical)\s+)?solutions\s+architects?\s+i\b"
+)
 RELEVANT = (
     r"windows engineer|devops|dev ops|" + SRE_TITLE +
-    r"|cloud|linux|unix|sys ?admin|systems? (administrator|engineer|analyst|integrat)|infrastructure|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network|production engineer|reliability|operations engineer|security|"
+    r"|cloud|linux|unix|sys ?admin|" + SYSTEMS_TITLE + r"|" + INFRA_TITLE +
+    r"|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network|production engineer|reliability|operations engineer|security|"
     + CYBER_TITLE +
-    r"|\bsoc\b|threat|incident response|vulnerability|identity|\biam\b|database|\bdba\b|implementation|integration|solutions engineer|onboarding engineer|deployment engineer|project coordinator|program coordinator|project associate|hardware|data ?cent(er|re)|field (service|engineer)|ai ops|ai operations|technical operations|tech ops|"
-    + QA_TITLE + r"|" + RELEASE_TITLE
+    r"|\bsoc\b|threat|incident response|vulnerability|identity|\biam\b|database|\bdba\b|implementation|integration|solutions engineer|onboarding engineer|deployment engineer|project coordinator|program coordinator|project associate|hardware|"
+    + DATACENTER_TITLE +
+    r"|field (service|engineer)|ai ops|ai operations|technical operations|tech ops|"
+    + QA_TITLE + r"|" + RELEASE_TITLE + r"|" + SOLUTIONS_ARCHITECT_TITLE
 )
 TITLE_RE = re.compile(RELEVANT, re.I)
 SENIOR_RE = re.compile(r"\b(senior|sr\.?|staff|principal|lead|leader|manager|director|head|architect|vp|vice president|chief|ii|iii|iv)\b|managing", re.I)
+# Same seniority words except architect, so a junior solutions architect can pass.
+OTHER_SENIOR_RE = re.compile(
+    r"\b(senior|sr\.?|staff|principal|lead|leader|manager|director|head|vp|vice president|chief|ii|iii|iv)\b|managing",
+    re.I)
+JUNIOR_SOLUTIONS_ARCHITECT_RE = re.compile(JUNIOR_SOLUTIONS_ARCHITECT, re.I)
 CODING_RE = re.compile(r"software|developer|\bswe\b|back[- ]?end|front[- ]?end|full[- ]?stack|mobile|\bios\b|android|machine learning|\bml\b|data scien|research (engineer|scientist)|applied scientist|data engineer|analytics engineer|programmer|compiler|web engineer|game|firmware|kernel|product engineer|member of technical staff", re.I)
 # Development-in-test titles stay on the software-engineer side of the line.
 DEV_IN_TEST_RE = re.compile(
@@ -78,10 +99,13 @@ CATS = [("Security", r"security|" + CYBER_TITLE + r"|\bsoc\b|threat|incident|vul
         ("Networking", r"network|\bnoc\b"),
         ("Databases", r"database|\bdba\b"),
         ("QA/Testing", QA_TITLE),
-        ("Integration/PM", r"implementation|integration|solutions engineer|onboarding|deployment engineer|coordinator|project|program|forward deployed|field engineer"),
-        ("Hardware", r"hardware|data ?cent|field service"),
+        # "forward deployed" only labels a title that already matched. Bare Forward
+        # Deployed Engineer is not a kept family: that title is often software work,
+        # and the job text does not reliably separate it from customer deployment.
+        ("Integration/PM", r"implementation|integration|solutions engineer|solutions\s+architect|onboarding|deployment engineer|coordinator|project|program|forward deployed|field engineer"),
+        ("Hardware", r"hardware|" + DATACENTER_TITLE + r"|field service"),
         ("Support/IT", r"support|help ?desk|service desk|desktop|\bit\b|information technology|customer engineer|technical operations|tech ops"),
-        ("Sysadmin/Linux", r"windows|linux|unix|sys ?admin|systems"),
+        ("Sysadmin/Linux", r"windows|linux|unix|sys ?admin|systems|\bsystems?\s+engineers?\b"),
         ("DevOps/Cloud", r".")]
 
 NUMW = {"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eight":8,"nine":9,"ten":10,"twelve":12,"fifteen":15}
@@ -150,6 +174,20 @@ def coding_excluded(title):
         if re.search(r"\bengineers?\b", title, re.I) and not re.search(
                 r"\bsoftware\s+test(?:ing|ers?)?\s+engineers?\b", title, re.I):
             return True
+        return False
+    return True
+
+def senior_excluded(title):
+    """True for senior/staff/lead/architect titles.
+
+    Architect stays in that set. The exception is a solutions architect title
+    with an explicit junior marker (associate, junior, jr, new grad, early
+    career, entry-level, apprentice, or level I). Missing years in the ad
+    do not create that exception. Another seniority word still excludes it.
+    """
+    if not SENIOR_RE.search(title):
+        return False
+    if JUNIOR_SOLUTIONS_ARCHITECT_RE.search(title) and not OTHER_SENIOR_RE.search(title):
         return False
     return True
 
@@ -225,7 +263,7 @@ def evaluate(j):
     if j["source"].startswith("HN"):
         head = j["desc"][:250]
         if not TITLE_RE.search(head) or CODING_RE.search(head): return None, "coding/irrelevant"
-        if SENIOR_RE.search(head): return None, "senior title"
+        if senior_excluded(head): return None, "senior title"
         lc = "NYC" if NYC_RE.search(head) else ("Remote" if REMOTE_RE.search(head) and not NONUS_RE.search(head) else None)
         if not lc: return None, "location"
     else:
@@ -233,7 +271,7 @@ def evaluate(j):
             if DEV_IN_TEST_RE.search(title): return None, "coding role"
             return None, "irrelevant title"
         if coding_excluded(title): return None, "coding role"
-        if SENIOR_RE.search(title): return None, "senior title"
+        if senior_excluded(title): return None, "senior title"
         lc = loc_class(j["location"])
         if not lc: return None, "location"
     yr, low = years_req(j["desc"])

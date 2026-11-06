@@ -196,6 +196,10 @@ class TitleCoverage(unittest.TestCase):
             "Software Test Development Engineer",
             "Full Stack Engineer",
             "Data Engineer",
+            "Software Systems Engineer",
+            "Systems Software Engineer",
+            "Software Infrastructure Engineer",
+            "Associate Software Solutions Architect",
         ):
             got, why = fj.evaluate(job(title))
             self.assertIsNone(got, title)
@@ -402,6 +406,139 @@ class TitleCoverage(unittest.TestCase):
             self.assertIsNotNone(got, why)
             # entry signal absent, no years, keyword fit +2, posted today +2
             self.assertGreaterEqual(got["score"], 4, title)
+
+    def test_systems_infra_and_datacenter_coverage(self):
+        old = re.compile(OLD_RELEVANT, re.I)
+        already = [
+            ("Systems Engineer", "Sysadmin/Linux"),
+            ("SYSTEMS ENGINEER", "Sysadmin/Linux"),
+            ("System Engineer", "Sysadmin/Linux"),
+            ("Junior Systems Engineer", "Sysadmin/Linux"),
+            ("Linux Systems Engineer", "Sysadmin/Linux"),
+            ("Infrastructure Engineer", "DevOps/Cloud"),
+            ("infrastructure engineer", "DevOps/Cloud"),
+            ("Cloud Infrastructure Engineer", "DevOps/Cloud"),
+            ("Data Center Engineer", "Hardware"),
+            ("Datacenter Engineer", "Hardware"),
+            ("Data Centre Engineer", "Hardware"),
+            ("DATA CENTER ENGINEER", "Hardware"),
+        ]
+        for title, category in already:
+            self.assertTrue(old.search(title), f"expected previous regex to match {title}")
+            got = self.assert_kept(title, category)
+            if title.lower().startswith("junior"):
+                self.assertIn("entry-level", got["notes"])
+        # Abbreviation and hyphen were the gaps.
+        for title in ("Infra Engineer", "Data-Center Engineer", "Data-Centre Engineer"):
+            self.assertIsNone(old.search(title), title)
+        self.assert_kept("Infra Engineer", "DevOps/Cloud")
+        self.assert_kept("Data-Center Engineer", "Hardware")
+        self.assert_kept("Data-Centre Engineer", "Hardware")
+        # IT in the title still lands on Support/IT, ahead of the infra/systems labels.
+        self.assert_kept("IT Infrastructure Engineer", "Support/IT")
+        self.assert_kept("IT Systems Engineer", "Support/IT")
+        self.assert_dropped("Senior Systems Engineer", "senior title")
+        self.assert_dropped("Staff Infrastructure Engineer", "senior title")
+        self.assert_dropped("Lead Data Center Engineer", "senior title")
+        self.assert_dropped("Datacenter Engineer II", "senior title")
+        self.assert_dropped(
+            "Infrastructure Engineer", "experience",
+            desc="This role needs 5+ years of experience with Linux.",
+        )
+
+    def test_solutions_architect_junior_exception_only(self):
+        kept = [
+            "Associate Solutions Architect",
+            "associate solutions architect",
+            "Junior Solutions Architect",
+            "Jr. Solutions Architect",
+            "Jr Solutions Architect",
+            "New Grad Solutions Architect",
+            "Early Career Solutions Architect",
+            "Entry-Level Solutions Architect",
+            "Entry Level Solutions Architect",
+            "Apprentice Solutions Architect",
+            "Junior Cloud Solutions Architect",
+            "Associate Infrastructure Solutions Architect",
+            "Associate Technical Solutions Architect",
+            "Solutions Architect I",
+            "Cloud Solutions Architect I",
+            "Solutions Architect, Associate",
+            "Solutions Architect (Associate)",
+        ]
+        for title in kept:
+            got = self.assert_kept(title, "Integration/PM")
+            self.assertNotRegex(got["notes"], r"0-2|asks 0")
+        plain = self.assert_kept("Associate Solutions Architect", "Integration/PM", desc="Join the team.")
+        self.assertIn("no years req. found", plain["notes"])
+        self.assertIn("entry-level", plain["notes"])
+        # A new-grad sentence, or silence on years, does not waive the architect rule.
+        for title, desc in (
+            ("Solutions Architect", "New grad. No years of experience stated."),
+            ("Solutions Architect", "Join the team."),
+            ("Cloud Solutions Architect", "0 years of experience required."),
+            ("Technical Solutions Architect", "Early career team. No years stated."),
+            ("Infrastructure Architect", "Associate-level work. No years stated."),
+            ("Cloud Architect", "Junior team. No years stated."),
+            ("Enterprise Architect", "No years stated."),
+            ("Associate Cloud Architect", "No years stated."),
+            ("Senior Solutions Architect", "No years stated."),
+            ("Staff Solutions Architect", "No years stated."),
+            ("Principal Solutions Architect", "No years stated."),
+            ("Lead Solutions Architect", "No years stated."),
+            ("Solutions Architect II", "No years stated."),
+            ("Associate Solutions Architect II", "Associate level. 1 year of experience."),
+            ("Senior Associate Solutions Architect", "No years stated."),
+            ("Systems Architect", "No years stated."),
+        ):
+            got, why = fj.evaluate(job(title, desc=desc))
+            self.assertIsNone(got, f"{title} kept with {desc}")
+            self.assertIn(why, ("senior title", "irrelevant title"), f"{title} -> {why}")
+        self.assert_dropped("Solutions Architect", "senior title")
+        self.assert_dropped("Senior Solutions Architect", "senior title")
+        self.assert_dropped("Cloud Architect", "senior title")
+        self.assert_dropped("Infrastructure Architect", "senior title")
+        self.assert_dropped("Data Center Architect", "senior title")
+        self.assert_dropped("Associate Cloud Architect", "senior title")
+        self.assert_dropped(
+            "Associate Solutions Architect", "experience",
+            desc="Requires 4+ years of experience as a solutions architect.",
+        )
+        self.assert_dropped("Associate Solutions Architect", "pay", salary="$160,000–$180,000")
+        self.assert_dropped("Junior Solutions Architect", "location", location="London, United Kingdom")
+        self.assert_dropped("Associate Solutions Architect", "excluded company", company="Jane Street")
+
+    def test_forward_deployed_engineer_stays_out(self):
+        infra_desc = (
+            "Customer deployment and integration across infrastructure and systems. "
+            "No years of experience stated."
+        )
+        software_desc = (
+            "Write production software in Python and deploy it to customer environments. "
+            "No years stated."
+        )
+        for title, desc in (
+            ("Forward Deployed Engineer", infra_desc),
+            ("Forward Deployed Engineer", software_desc),
+            ("Forward-Deployed Engineer", infra_desc),
+            ("Forward Deployed Software Engineer", software_desc),
+            ("Software Engineer, Forward Deployed", software_desc),
+            ("Forward Deployed Developer", software_desc),
+            ("Forward Deployed SWE", software_desc),
+        ):
+            got, why = fj.evaluate(job(title, desc=desc))
+            self.assertIsNone(got, f"{title} kept")
+            self.assertIn(why, ("irrelevant title", "coding role", "senior title"), f"{title} -> {why}")
+        self.assertTrue(fj.coding_excluded("Forward Deployed Software Engineer"))
+        self.assertFalse(fj.coding_excluded("Forward Deployed Engineer"))
+        self.assert_dropped("Forward Deployed Engineer", "irrelevant title", desc=infra_desc)
+        # The qualifying noun is what keeps these, not the forward-deployed words.
+        self.assert_kept("Forward Deployed Infrastructure Engineer", "Integration/PM")
+        self.assert_kept("Forward Deployed Systems Engineer", "Integration/PM")
+        self.assert_kept("Forward Deployed Data Center Engineer", "Integration/PM")
+        self.assert_kept("Deployment Engineer", "Integration/PM")
+        self.assert_kept("Field Engineer", "Integration/PM")
+        self.assert_kept("Infrastructure Engineer", "DevOps/Cloud")
 
 
 if __name__ == "__main__":
