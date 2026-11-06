@@ -1,0 +1,408 @@
+"""Title, exclusion, and cap regressions for fetch_jobs.evaluate.
+
+No network, no Telegram, no writes to .seen.json.
+"""
+import os
+import re
+import sys
+import unittest
+from datetime import datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import fetch_jobs as fj
+
+# Previous title regex, frozen so this file can say what already matched.
+OLD_RELEVANT = (
+    r"windows engineer|devops|dev ops|\bsre\b|site reliability|cloud|linux|unix|sys ?admin|"
+    r"systems? (administrator|engineer|analyst|integrat)|infrastructure|platform engineer|\bit\b|"
+    r"information technology|help ?desk|service desk|desktop|technical support|tech support|"
+    r"support (engineer|specialist|analyst|technician|associate|representative)|customer support|"
+    r"customer engineer|\bnoc\b|network|production engineer|reliability|operations engineer|security|cyber|"
+    r"\bsoc\b|threat|incident response|vulnerability|identity|\biam\b|database|\bdba\b|implementation|"
+    r"integration|solutions engineer|onboarding engineer|deployment engineer|project coordinator|"
+    r"program coordinator|project associate|hardware|data ?cent(er|re)|field (service|engineer)|"
+    r"ai ops|ai operations|technical operations|tech ops"
+)
+
+
+def job(title, **kw):
+    today = datetime.now(timezone.utc).date().isoformat()
+    base = dict(
+        id="t1", title=title, company="Example", location="New York, NY",
+        url="https://example.com/j", posted=today, desc="Join the team.",
+        salary="", source="Greenhouse",
+    )
+    base.update(kw)
+    return base
+
+
+class TitleCoverage(unittest.TestCase):
+    def assert_kept(self, title, category, **kw):
+        got, why = fj.evaluate(job(title, **kw))
+        self.assertIsNotNone(got, f"{title} rejected as {why}")
+        self.assertEqual(got["category"], category, title)
+        self.assertNotIn("JS:", got["notes"])
+        return got
+
+    def assert_dropped(self, title, reason, **kw):
+        got, why = fj.evaluate(job(title, **kw))
+        self.assertIsNone(got, title)
+        self.assertEqual(why, reason, title)
+
+    def test_sre_and_cyber_already_matched_and_still_match(self):
+        already = [
+            "SRE",
+            "sre",
+            "(SRE)",
+            "SRE,",
+            "Site Reliability Engineer",
+            "site reliability engineer",
+            "SITE RELIABILITY ENGINEER",
+            "site-reliability engineer",
+            "Site  Reliability Engineer",
+            "site - reliability engineer",
+            "SiteReliability Engineer",
+            "Security Engineer",
+            "security engineer",
+            "Cybersecurity Engineer",
+            "CYBERSECURITY ANALYST",
+            "Cyber Security Engineer",
+            "cyber  security analyst",
+            "Cyber-Security Engineer",
+            "cyber-security engineer",
+            "Cyber Engineer",
+            "Cyber Analyst",
+            "CYBER Engineer",
+            "Production Support Engineer",
+            "Production Support Specialist",
+        ]
+        old = re.compile(OLD_RELEVANT, re.I)
+        for title in already:
+            self.assertTrue(old.search(title), f"expected old regex to match {title}")
+            self.assertTrue(fj.TITLE_RE.search(title), title)
+
+    def test_cyber_prefix_inside_an_unrelated_word_no_longer_matches(self):
+        old = re.compile(OLD_RELEVANT, re.I)
+        for title in ("Cybernetics Engineer", "Cybercafe Host"):
+            self.assertTrue(old.search(title), title)
+            self.assertIsNone(fj.TITLE_RE.search(title), title)
+            self.assert_dropped(title, "irrelevant title")
+
+    def test_new_qa_performance_and_release_titles(self):
+        old = re.compile(OLD_RELEVANT, re.I)
+        kept = [
+            ("QA Engineer", "QA/Testing"),
+            ("qa engineer", "QA/Testing"),
+            ("Junior QA Engineer", "QA/Testing"),
+            ("SQA Engineer", "QA/Testing"),
+            ("Quality Assurance Engineer", "QA/Testing"),
+            ("QUALITY ASSURANCE ANALYST", "QA/Testing"),
+            ("QA Tester", "QA/Testing"),
+            ("Manual QA Tester", "QA/Testing"),
+            ("Manual Tester", "QA/Testing"),
+            ("Manual Testing", "QA/Testing"),
+            ("Test Engineer", "QA/Testing"),
+            ("Testing Engineer", "QA/Testing"),
+            ("Test Analyst", "QA/Testing"),
+            ("Testing Analyst", "QA/Testing"),
+            ("Software Tester", "QA/Testing"),
+            ("Software Testers", "QA/Testing"),
+            ("Software Test Engineer", "QA/Testing"),
+            ("Software Testing Engineer", "QA/Testing"),
+            ("Application Tester", "QA/Testing"),
+            ("Application Testing", "QA/Testing"),
+            ("Application Testing Specialist", "QA/Testing"),
+            ("Application Test Engineer", "QA/Testing"),
+            ("Performance Engineer", "QA/Testing"),
+            ("Junior Performance Engineer", "QA/Testing"),
+            ("Jr. Performance Engineer", "QA/Testing"),
+            ("Performance Testing", "QA/Testing"),
+            ("Performance Test Engineer", "QA/Testing"),
+            ("Performance Testing Engineer", "QA/Testing"),
+            ("Performance Tester", "QA/Testing"),
+            ("Performance Test Analyst", "QA/Testing"),
+            ("Load Testing", "QA/Testing"),
+            ("Load Tester", "QA/Testing"),
+            ("Load Test Engineer", "QA/Testing"),
+            ("Load Testing Engineer", "QA/Testing"),
+            ("Application Performance Engineer", "QA/Testing"),
+            ("Application Performance Testing", "QA/Testing"),
+            ("Systems Performance Engineer", "QA/Testing"),
+            ("Systems Performance Analyst", "QA/Testing"),
+            ("System Performance Test Engineer", "QA/Testing"),
+            ("Release Engineer", "DevOps/Cloud"),
+        ]
+        for title, category in kept:
+            self.assertIsNone(old.search(title), f"{title} was already matched")
+            got = self.assert_kept(title, category)
+            self.assertGreaterEqual(got["score"], 2, title)
+
+    def test_engineer_word_is_not_the_software_exclusion(self):
+        for title, category in (
+            ("Site Reliability Engineer", "DevOps/Cloud"),
+            ("Junior Site Reliability Engineer", "DevOps/Cloud"),
+            ("Security Engineer", "Security"),
+            ("Junior Security Engineer", "Security"),
+            ("Cybersecurity Engineer", "Security"),
+            ("DevOps Engineer", "DevOps/Cloud"),
+            ("Linux Engineer", "Sysadmin/Linux"),
+            ("Systems Engineer", "Sysadmin/Linux"),
+            ("Network Engineer", "Networking"),
+            ("QA Engineer", "QA/Testing"),
+            ("Test Engineer", "QA/Testing"),
+            ("Performance Engineer", "QA/Testing"),
+            ("Release Engineer", "DevOps/Cloud"),
+            ("Production Support Engineer", "Support/IT"),
+            ("IT Support Engineer", "Support/IT"),
+        ):
+            self.assertIsNone(fj.CODING_RE.search(title), title)
+            got = self.assert_kept(title, category)
+            if title.startswith("Junior") or title.startswith("Jr"):
+                self.assertIn("entry-level", got["notes"])
+        self.assert_kept("Software Support Engineer", "Support/IT")
+        self.assert_kept("Developer Support Engineer", "Support/IT")
+
+    def test_coding_exclusions_still_win(self):
+        for title in (
+            "Software Engineer",
+            "Software Developer",
+            "Senior Software Engineer",
+            "Staff Software Engineer",
+            "Frontend Engineer",
+            "Backend Engineer",
+            "Member of Technical Staff",
+            "SDET",
+            "SDET II",
+            "Software Development Engineer in Test",
+            "Software Engineer in Test",
+            "Developer in Test",
+            "Engineer in Test",
+            "Software Development Engineer",
+            "QA Software Engineer",
+            "Software QA Engineer",
+            "Software Engineer, Site Reliability",
+            "SRE Software Engineer",
+            "Software Engineer (SRE)",
+            "Member of Technical Staff, SRE",
+            "Software Performance Engineer",
+            "Performance Software Engineer",
+            "Software Engineer, Performance",
+            "Frontend Performance Engineer",
+            "Backend Performance Engineer",
+            "Web Performance Engineer",
+            "Game Performance Engineer",
+            "iOS Performance Engineer",
+            "Software Release Engineer",
+            "Software Test Development Engineer",
+            "Full Stack Engineer",
+            "Data Engineer",
+        ):
+            got, why = fj.evaluate(job(title))
+            self.assertIsNone(got, title)
+            self.assertIn(why, ("coding role", "irrelevant title", "senior title"), f"{title} -> {why}")
+
+    def test_explicit_dev_in_test_is_coding_role(self):
+        for title in (
+            "SDET",
+            "Software Development Engineer in Test",
+            "Software Engineer in Test",
+            "Developer in Test",
+            "Engineer in Test",
+        ):
+            self.assert_dropped(title, "coding role")
+
+    def test_seniority_still_drops_qualifying_families(self):
+        for title in (
+            "Senior SRE",
+            "Sr. SRE",
+            "Sr SRE",
+            "Staff Site Reliability Engineer",
+            "Lead SRE",
+            "SRE Manager",
+            "Principal Security Engineer",
+            "Security Manager",
+            "QA Manager",
+            "QA Lead",
+            "Lead QA Engineer",
+            "Senior Test Engineer",
+            "Senior Software Tester",
+            "Performance Engineer II",
+            "Release Engineer III",
+            "Director of Site Reliability",
+            "Head of Security",
+            "Quality Assurance Manager",
+        ):
+            self.assert_dropped(title, "senior title")
+
+    def test_level_i_and_junior_still_eligible(self):
+        got = self.assert_kept("SRE I", "DevOps/Cloud")
+        self.assertIn("entry-level", got["notes"])
+        self.assert_dropped("SRE II", "senior title")
+        self.assert_kept("QA Engineer I", "QA/Testing")
+        self.assert_kept("Security Engineer I", "Security")
+
+    def test_nontech_and_broad_performance_false_positives(self):
+        for title in (
+            "Tester",
+            "Fragrance Tester",
+            "Quality Engineer",
+            "Performance Analyst",
+            "Business Performance Analyst",
+            "Performance Engineering",
+            "High Performance Computing Engineer",
+            "Release Engineering",
+            "Release Manager",
+            "Test Lead",
+            "Download Tester",
+            "Payload Specialist",
+        ):
+            self.assert_dropped(title, "irrelevant title")
+        for title in (
+            "Marketing Performance Engineer",
+            "Sales Performance Analyst",
+            "Performance Marketing Manager",
+            "QA Intern",
+            "Quality Assurance Internship",
+            "Junior SRE Intern",
+            "Cyber Sales Engineer",
+            "Security Recruiter",
+        ):
+            self.assert_dropped(title, "irrelevant title")
+
+    def test_experience_pay_location_age_still_apply(self):
+        self.assert_dropped(
+            "Site Reliability Engineer", "experience",
+            desc="Candidates need 3+ years of experience operating Linux.",
+        )
+        self.assert_dropped(
+            "QA Engineer", "experience",
+            desc="We need at least three years of experience in testing.",
+        )
+        kept, why = fj.evaluate(job(
+            "Test Engineer",
+            desc="2+ years of experience is enough. 5+ years of experience preferred.",
+        ))
+        self.assertIsNotNone(kept, why)
+        self.assertIn("asks 2+ yrs", kept["notes"])
+        kept, why = fj.evaluate(job(
+            "Release Engineer",
+            desc="4 years of experience preferred, not required.",
+        ))
+        self.assertIsNotNone(kept, why)
+
+        self.assert_dropped("Performance Engineer", "pay", salary="$150,000–$180,000")
+        self.assert_dropped("Cybersecurity Engineer", "pay", salary="$160K–$190K")
+        got = self.assert_kept("Load Test Engineer", "QA/Testing", salary="$90,000–$120,000")
+        self.assertEqual(got["salary"], "$90K–$120K")
+        got = self.assert_kept("Security Engineer", "Security", salary="$140,000–$160,000")
+        self.assertIn("top of range", got["notes"])
+
+        self.assert_dropped("SRE", "location", location="London, United Kingdom")
+        self.assert_dropped("QA Engineer", "location", location="Remote - Germany")
+        nyc = self.assert_kept("Testing Engineer", "QA/Testing", location="Brooklyn, NY")
+        self.assertEqual(nyc["loc_class"], "NYC")
+        remote = self.assert_kept("Application Tester", "QA/Testing", location="Remote - USA")
+        self.assertEqual(remote["loc_class"], "Remote")
+        remote = self.assert_kept("Manual Tester", "QA/Testing", location="Remote, Global")
+        self.assertEqual(remote["loc_class"], "Remote")
+
+        old = (datetime.now(timezone.utc).date() - timedelta(days=200)).isoformat()
+        self.assert_dropped("Release Engineer", "older than 6 months", posted=old)
+        mid = (datetime.now(timezone.utc).date() - timedelta(days=150)).isoformat()
+        aged = self.assert_kept("Site Reliability Engineer", "DevOps/Cloud", posted=mid)
+        self.assertIn("old post", aged["notes"])
+
+    def test_jane_street_excluded_entirely(self):
+        desc = "New grad. Graduating with a BS in 2026. No years of experience stated."
+        for company in ("Jane Street", "jane street", "Jane Street, LLC", "JaneStreet"):
+            self.assert_dropped(
+                "Cybersecurity Engineer", "excluded company",
+                company=company, desc=desc, salary="",
+            )
+            self.assert_dropped(
+                "Site Reliability Engineer", "excluded company",
+                company=company, desc=desc, salary="$400,000–$500,000",
+            )
+        self.assertTrue(fj.excluded_company("Jane Street", "janestreet"))
+        self.assertTrue(fj.excluded_company("Acme", "janestreet"))
+        self.assertFalse(fj.excluded_company("Marjane Streetwear", "marjane"))
+        self.assertIn("janestreet", fj.GREENHOUSE)
+
+    def test_existing_page_titles_still_pass_for_other_companies(self):
+        titles = [
+            "Customer Support Engineer",
+            "Social Support Specialist I",
+            "Support Engineer I (NYC, Weekend Shift)",
+            "Implementation Specialist I",
+            "IT Specialist",
+            "Associate DevOps Engineer",
+            "Data Center Asset Management, Commercial Associate",
+            "Billing Support Specialist",
+            "IT Support Engineer",
+            "Security Analyst",
+            "Security Engineer, Privy",
+            "Cybersecurity Engineer - Vulnerability Management",
+            "IT Security Engineer",
+            "Linux Engineer",
+            "Security Operations Engineer",
+            "Product Support Specialist, Eastern/Central Time",
+            "Security Engineer, Detection and Response",
+            "Threat Intelligence Platform Engineer",
+            "Support Engineer, U.S. Government Support (shift)",
+            "Security Analyst (Governance and Trust)",
+            "Customer Support Specialist",
+            "Technical Support Engineer",
+            "People Tech Business Systems Analyst",
+            "Hardware Engineer (FPGA/ASIC)",
+            "IT Operations Engineer",
+            "Production Engineer",
+            "Windows Engineer",
+            "GTM Systems Engineer",
+            "Integration Engineer, Metronome",
+            "Enterprise Implementation Consultant",
+            "Integration Engineer (Chicago)",
+            "Partner Solutions Engineer, Ecosystem",
+            "Strategy & Operations, Infrastructure",
+            "Cloud Platform Engineer",
+            "Support Engineer (AMER)",
+            "Security Scientist",
+            "IT Security Specialist",
+            "Security Engineer - Product Security",
+            "AI Agent Support Specialist",
+            "IT Engineer",
+            "Platform Engineer - Compute",
+            "Platform Engineer, Managed Postgres",
+            "Implementation Engineer, Customer Support",
+            "IT Security Administrator",
+            "Platform Security Engineer (AMER/APAC)",
+            "Site Reliability Engineer (US - Pacific time)",
+            "Field Engineer",
+            "Platform Engineer - Compute Capacity",
+            "AI Platform Engineer",
+            "Data Center Compute, OpenHouse Savannah 2026",
+            "Enterprise Solutions Engineer - USA",
+            "AI Operations Engineer, Enterprise Tech",
+        ]
+        for title in titles:
+            got, why = fj.evaluate(job(title, company="Example Co"))
+            self.assertIsNotNone(got, f"{title} -> {why}")
+            got, why = fj.evaluate(job(title, company="Jane Street", desc="New grad role. No years stated."))
+            self.assertIsNone(got, title)
+            self.assertEqual(why, "excluded company")
+
+    def test_security_category_beats_qa_and_sre_stays_devops(self):
+        self.assert_kept("Security Test Engineer", "Security")
+        self.assert_kept("IT Security Engineer", "Security")
+        self.assert_kept("Site Reliability Engineer", "DevOps/Cloud")
+        self.assert_kept("Production Support Engineer", "Support/IT")
+
+    def test_keyword_fit_bump_for_new_families(self):
+        for title in ("QA Engineer", "Test Engineer", "Performance Engineer", "Release Engineer", "SRE", "Cyber Analyst"):
+            got, why = fj.evaluate(job(title, desc="No experience section."))
+            self.assertIsNotNone(got, why)
+            # entry signal absent, no years, keyword fit +2, posted today +2
+            self.assertGreaterEqual(got["score"], 4, title)
+
+
+if __name__ == "__main__":
+    unittest.main()

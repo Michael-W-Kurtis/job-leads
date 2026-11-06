@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch NYC-metro entry-level DevOps/Cloud/Linux/Support leads from public ATS boards."""
+"""Fetch NYC-metro entry-level ops, SRE, security, and QA leads from public ATS boards."""
 import json, re, time, html, os, sys, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -28,10 +28,45 @@ ASHBY = """ramp hebbia clay modal linear vanta mercury openai sigma retool supab
 1password rippling notion posthog tailscale elevenlabs perplexity hex cohere harvey writer
 zapier cursor runway sardine persona chainguard drata secureframe abacus airtable""".split()
 
-RELEVANT = r"windows engineer|devops|dev ops|\bsre\b|site reliability|cloud|linux|unix|sys ?admin|systems? (administrator|engineer|analyst|integrat)|infrastructure|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network|production engineer|reliability|operations engineer|security|cyber|\bsoc\b|threat|incident response|vulnerability|identity|\biam\b|database|\bdba\b|implementation|integration|solutions engineer|onboarding engineer|deployment engineer|project coordinator|program coordinator|project associate|hardware|data ?cent(er|re)|field (service|engineer)|ai ops|ai operations|technical operations|tech ops"
+# Case-insensitive title families. Short tokens are bounded so they do not match inside other words.
+SRE_TITLE = r"\bsre\b|site[-\s]+reliability"
+CYBER_TITLE = r"cyber[\s-]*security|\bcyber\b"
+# Testing and performance roles. Bare "tester", "performance", and "performance analyst" are omitted on purpose.
+QA_TITLE = (
+    r"\b(?:sqa|qa)\b|quality assurance|"
+    r"\btest(?:ing)?\s+engineer\b|"
+    r"\btest(?:ing)?\s+analyst\b|"
+    r"\bmanual\s+test(?:ers?|ing)\b|"
+    r"\b(?:application|software)\s+test(?:ers?|ing)?(?:\s+engineer)?\b|"
+    r"\bperformance\s+engineer\b|"
+    r"\bperformance\s+test(?:ers?|ing)?(?:\s+(?:engineer|analyst))?\b|"
+    r"\b(?:application|systems?)\s+performance\s+(?:engineer|analyst|test(?:ers?|ing)?(?:\s+engineer)?)\b|"
+    r"\bload\s+test(?:ers?|ing)?(?:\s+engineer)?\b"
+)
+RELEASE_TITLE = r"\brelease\s+engineer\b"
+RELEVANT = (
+    r"windows engineer|devops|dev ops|" + SRE_TITLE +
+    r"|cloud|linux|unix|sys ?admin|systems? (administrator|engineer|analyst|integrat)|infrastructure|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network|production engineer|reliability|operations engineer|security|"
+    + CYBER_TITLE +
+    r"|\bsoc\b|threat|incident response|vulnerability|identity|\biam\b|database|\bdba\b|implementation|integration|solutions engineer|onboarding engineer|deployment engineer|project coordinator|program coordinator|project associate|hardware|data ?cent(er|re)|field (service|engineer)|ai ops|ai operations|technical operations|tech ops|"
+    + QA_TITLE + r"|" + RELEASE_TITLE
+)
 TITLE_RE = re.compile(RELEVANT, re.I)
 SENIOR_RE = re.compile(r"\b(senior|sr\.?|staff|principal|lead|leader|manager|director|head|architect|vp|vice president|chief|ii|iii|iv)\b|managing", re.I)
 CODING_RE = re.compile(r"software|developer|\bswe\b|back[- ]?end|front[- ]?end|full[- ]?stack|mobile|\bios\b|android|machine learning|\bml\b|data scien|research (engineer|scientist)|applied scientist|data engineer|analytics engineer|programmer|compiler|web engineer|game|firmware|kernel|product engineer|member of technical staff", re.I)
+# Development-in-test titles stay on the software-engineer side of the line.
+DEV_IN_TEST_RE = re.compile(
+    r"\bsdet\b|software development engineer in test|development engineer in test|"
+    r"software engineer in test|developer in test|\bengineer in test\b",
+    re.I)
+SOFTWARE_TEST_TITLE_RE = re.compile(
+    r"\bsoftware\s+test(?:ing)?\s+engineers?\b|\bsoftware\s+test(?:ers?|ing|s)?\b",
+    re.I)
+FIT_RE = re.compile(
+    r"devops|\bsre\b|site[-\s]+reliability|linux|cloud|sys ?admin|support|security|cyber|"
+    r"\b(?:sqa|qa)\b|quality assurance|\btest(?:ing)?\s+engineer\b|\btest(?:er|ing)\b|"
+    r"performance|load\s+test|release\s+engineer|network",
+    re.I)
 NONTECH_RE = re.compile(r"talent|intern\b|internship|fellow|phd|finance|fp&a|sales|account (executive|director)|marketing|recruit|legal|counsel|attorney|payroll|accountant|policy|communications", re.I)
 ENTRY_RE = re.compile(r"\b(entry|junior|jr\.?|new grad|graduate|early career|associate|apprentice|tier ?1|level ?1|i)\b|university|campus|rotational", re.I)
 NYC_RE = re.compile(r"new york|nyc|\bny\b|manhattan|brooklyn|queens", re.I)
@@ -39,9 +74,10 @@ REMOTE_RE = re.compile(r"remote|anywhere|distributed", re.I)
 NONUS_RE = re.compile(r"emea|europe|\buk\b|united kingdom|london|canada|india|latam|apac|brazil|mexico|germany|poland|spain|portugal|ireland|australia|japan|singapore|israel|netherlands|france|argentina|colombia|philippines|hungary|budapest|ontario|toronto|korea|sweden|emirates|dubai|\beea\b|czech|romania|switzerland|zurich|denmark|finland|norway|italy|china|taiwan|vietnam|south africa|nigeria|kenya|new zealand|chile|peru|vancouver|berlin|paris|amsterdam|tokyo|sydney|bangalore", re.I)
 US_RE = re.compile(r"\bus\b|u\.s\.|usa|united states|americas|north america|\bus[- ]", re.I)
 
-CATS = [("Security", r"security|cyber|\bsoc\b|threat|incident|vulnerab|identity|\biam\b"),
+CATS = [("Security", r"security|" + CYBER_TITLE + r"|\bsoc\b|threat|incident|vulnerab|identity|\biam\b"),
         ("Networking", r"network|\bnoc\b"),
         ("Databases", r"database|\bdba\b"),
+        ("QA/Testing", QA_TITLE),
         ("Integration/PM", r"implementation|integration|solutions engineer|onboarding|deployment engineer|coordinator|project|program|forward deployed|field engineer"),
         ("Hardware", r"hardware|data ?cent|field service"),
         ("Support/IT", r"support|help ?desk|service desk|desktop|\bit\b|information technology|customer engineer|technical operations|tech ops"),
@@ -78,8 +114,44 @@ def parse_pay(text):
     a, b = v(m.group(1)), v(m.group(2))
     return (a, b) if a >= 20000 else (None, None)
 
-# Firms known to pay new grads >= $150K but posting no salary: skip entirely.
-EXCLUDE_COMPANIES = set()  # Jane Street now handled by a special rule in evaluate()
+# Jane Street is excluded entirely (no new-grad or unpublished-salary exception).
+EXCLUDE_COMPANIES = {"jane street", "janestreet"}
+
+def _compact(s):
+    return re.sub(r"[^a-z]", "", (s or "").lower())
+
+def excluded_company(company, token=""):
+    """True for Jane Street, including the Greenhouse/Ashby slug and 'Jane Street, LLC'."""
+    if re.search(r"\bjane\s*street\b", company or "", re.I):
+        return True
+    for part in (company, token):
+        c = _compact(part)
+        if c == "janestreet" or c.startswith("janestreet"):
+            return True
+    return False
+
+def coding_excluded(title):
+    """True for software-development titles, including SDET.
+
+    The word engineer is not itself a coding signal. Support titles stay eligible.
+    Software Tester / Software Test Engineer stay eligible. A software, web, or
+    frontend title that only mentions performance does not.
+    """
+    if DEV_IN_TEST_RE.search(title):
+        return True
+    if re.search(r"\bweb\b", title, re.I) and re.search(r"\bperformance\b", title, re.I):
+        return True
+    if not CODING_RE.search(title):
+        return False
+    if re.search(r"support", title, re.I):
+        return False
+    if SOFTWARE_TEST_TITLE_RE.search(title) and not re.search(
+            r"\b(developer|developers|development|programmer|\bswe\b)\b", title, re.I):
+        if re.search(r"\bengineers?\b", title, re.I) and not re.search(
+                r"\bsoftware\s+test(?:ing|ers?)?\s+engineers?\b", title, re.I):
+            return True
+        return False
+    return True
 
 def get(url, timeout=30):
     for a in range(3):
@@ -149,6 +221,7 @@ def loc_class(loc):
 
 def evaluate(j):
     title = j["title"].strip()
+    if excluded_company(j.get("company") or ""): return None, "excluded company"
     if j["source"].startswith("HN"):
         head = j["desc"][:250]
         if not TITLE_RE.search(head) or CODING_RE.search(head): return None, "coding/irrelevant"
@@ -156,26 +229,19 @@ def evaluate(j):
         lc = "NYC" if NYC_RE.search(head) else ("Remote" if REMOTE_RE.search(head) and not NONUS_RE.search(head) else None)
         if not lc: return None, "location"
     else:
-        if NONTECH_RE.search(title) or not TITLE_RE.search(title): return None, "irrelevant title"
-        if CODING_RE.search(title) and not re.search(r"support", title, re.I): return None, "coding role"
+        if NONTECH_RE.search(title) or not TITLE_RE.search(title):
+            if DEV_IN_TEST_RE.search(title): return None, "coding role"
+            return None, "irrelevant title"
+        if coding_excluded(title): return None, "coding role"
         if SENIOR_RE.search(title): return None, "senior title"
         lc = loc_class(j["location"])
         if not lc: return None, "location"
     yr, low = years_req(j["desc"])
     if yr is not None and yr > 2: return None, "experience"
-    js = j["company"].strip().lower() == "jane street"
-    js_note = None
-    if js:
-        if re.search(r"\bintern(ship)?s?\b", j["desc"][:600], re.I): return None, "jane street internship"
-        if re.search(r"quant|trader|research|compiler|recruit|machine learning|\bml\b", title, re.I): return None, "jane street out of field"
-        if re.search(r"new grad|recent(ly)? grad|entry[- ]level|early career|graduating with|university grad|20(26|27) grad", title + " " + j["desc"], re.I): js_note = "JS: new grad"
-        elif yr is None and low is None: js_note = "JS: no yrs stated"
-        elif low is not None and yr is None: js_note = None
-        else: return None, "jane street not entry-level"
     pmin, pmax = (None, None)
     if j["salary"]: pmin, pmax = parse_pay(j["salary"])
     if pmin is None: pmin, pmax = parse_pay(j["desc"])
-    if pmin is not None and pmin >= 150000 and not js: return None, "pay"
+    if pmin is not None and pmin >= 150000: return None, "pay"
     try: age = (datetime.now(timezone.utc).date() - datetime.strptime(j["posted"], "%Y-%m-%d").date()).days
     except Exception: age = None
     if age is not None and age > 182: return None, "older than 6 months"
@@ -184,7 +250,7 @@ def evaluate(j):
         score += 3; notes.append("entry-level / new grad")
     if low is not None: score += 1; notes.append(f"asks {low}+ yrs")
     elif yr is None: notes.append("no years req. found")
-    if re.search(r"devops|sre|site reliability|linux|cloud|sys ?admin|support|security|network", title, re.I): score += 2
+    if FIT_RE.search(title): score += 2
     else: score += 1
     if age is not None:
         score += 2 if age <= 7 else 1 if age <= 30 else 0
@@ -193,7 +259,6 @@ def evaluate(j):
         j["salary"] = f"${pmin/1000:.0f}K–${pmax/1000:.0f}K"
         if pmax >= 150000: notes.append("top of range ≥$150K")
     cat = next(c for c, rx in CATS if re.search(rx, title if not j["source"].startswith("HN") else j["desc"][:250], re.I))
-    if js_note: notes.insert(0, js_note)
     j.update(score=score, notes=", ".join(notes), category=cat, loc_class=lc)
     return j, "kept"
 
@@ -214,7 +279,7 @@ def main():
         s["boards_ok"] += 1; s["postings"] += len(jobs); stats["boards_ok"].append(f"{src}:{tok}")
         stats["postings_scanned"] += len(jobs)
         for j in jobs:
-            if j["company"].strip().lower() in EXCLUDE_COMPANIES or tok in EXCLUDE_COMPANIES:
+            if excluded_company(j["company"], tok) or j["company"].strip().lower() in EXCLUDE_COMPANIES or tok in EXCLUDE_COMPANIES:
                 stats["rejected"]["excluded company"] = stats["rejected"].get("excluded company", 0) + 1; continue
             r, why = evaluate(j)
             if not r: stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
