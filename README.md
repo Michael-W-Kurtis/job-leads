@@ -1,4 +1,4 @@
-# NYC Job Leads (MVP)
+# NYC Job Leads
 
 Daily entry-level NYC-metro leads for DevOps, cloud, Linux, sysadmin, IT support, SRE, security, and QA. Software development roles are left out.
 
@@ -54,6 +54,15 @@ Page: up to 100 top-ranked leads (all of them if fewer). Merging this repo does 
 History: each run also saves `history/YYYY-MM-DD.json` (gitignored; last 30 kept). The page can embed up to the last 7 runs behind a "Past runs" selector once there are 2 or more runs.
 
 New flag: `.seen.json` records every job ID ever shown. A lead is "new" when its ID was not seen before. Every run still lists all currently open matching jobs, not only new ones.
+
+Link hygiene: Cursor and PostHog disable their public Ashby pages, so those leads are rewritten
+to cursor.com/careers/<slug> and posthog.com/careers/<slug> (or the careers index if a title
+does not uniquely match a listed slug). Before writing `latest.json`, every lead URL is
+HEAD/GET-checked; 404/410 links try a known company careers page, otherwise the lead is kept
+and noted "link may be dead". 403s, timeouts, and other errors are left unflagged. Job IDs
+are unchanged so `.seen.json` tracking still works.
+
+Tests: `python3 -m unittest discover -s tests`.
 
 ## Scope blurb for the page
 

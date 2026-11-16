@@ -200,7 +200,7 @@ def get(url, timeout=30):
     return _get(url, timeout)
 
 def _get(url, timeout):
-    req = urllib.request.Request(url, headers={"User-Agent": "job-leads-mvp/0.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "job-leads/1.0"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
@@ -300,6 +300,178 @@ def evaluate(j):
     j.update(score=score, notes=", ".join(notes), category=cat, loc_class=lc)
     return j, "kept"
 
+
+LINK_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+DEAD_NOTE = "link may be dead"
+# Companies that disabled their public ATS pages and host listings themselves.
+CAREERS_INDEX = {
+    "cursor": "https://cursor.com/careers",
+    "posthog": "https://posthog.com/careers",
+}
+CAREERS_SLUG_SOURCES = {
+    "cursor": ("https://cursor.com/careers",),
+    "posthog": ("https://posthog.com/sitemap/sitemap-0.xml", "https://posthog.com/careers"),
+}
+_SLUG_RE = re.compile(
+    r"""(?:href\s*=\s*["'](?:https?://[^"']+)?/careers/|https?://[^/\s<"']+/careers/)([A-Za-z0-9][A-Za-z0-9()._-]*)""",
+    re.I,
+)
+
+def board_key(job):
+    i = job.get("id") or ""
+    if i.startswith("ab:") or i.startswith("gh:") or i.startswith("lv:"):
+        parts = i.split(":")
+        if len(parts) >= 2 and parts[1]:
+            return parts[1].lower()
+    return (job.get("company") or "").strip().lower().replace(" ", "")
+
+def slugify_cursor(title):
+    """Cursor career slugs: lowercase, drop punctuation (including &, /, parens), hyphenate."""
+    s = (title or "").strip().lower()
+    s = re.sub(r"[^a-z0-9\s-]", "", s)
+    s = re.sub(r"\s+", "-", s)
+    return re.sub(r"-{2,}", "-", s).strip("-")
+
+def slugify_posthog(title):
+    """PostHog career slugs: lowercase, '&' -> 'and', drop commas, keep parentheses, hyphenate."""
+    s = (title or "").strip().lower()
+    s = s.replace("&", "and").replace(",", "")
+    s = re.sub(r"[^a-z0-9\s()-]", "", s)
+    s = re.sub(r"\s+", "-", s)
+    return re.sub(r"-{2,}", "-", s).strip("-")
+
+def slugify_job_title(title, board):
+    if board == "posthog":
+        return slugify_posthog(title)
+    return slugify_cursor(title)
+
+def extract_career_slugs(text):
+    return set(_SLUG_RE.findall(text or ""))
+
+def get_text(url, timeout=30):
+    for _ in range(3):
+        try:
+            return _get_text(url, timeout)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                raise
+            time.sleep(2)
+    return _get_text(url, timeout)
+
+def _get_text(url, timeout):
+    req = urllib.request.Request(url, headers={"User-Agent": LINK_UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
+
+def load_career_slugs(board, get_text_fn=None):
+    getter = get_text_fn or get_text
+    slugs = set()
+    for url in CAREERS_SLUG_SOURCES.get(board) or ((CAREERS_INDEX.get(board),) if CAREERS_INDEX.get(board) else ()):
+        if not url:
+            continue
+        try:
+            slugs.update(extract_career_slugs(getter(url)))
+        except Exception:
+            continue
+    return slugs
+
+def hosted_job_url(board, title, slugs):
+    index = CAREERS_INDEX.get(board)
+    if not index:
+        return None
+    slug = slugify_job_title(title, board)
+    if slug and slug in (slugs or set()):
+        return index.rstrip("/") + "/" + slug
+    return index
+
+def apply_hosted_career_urls(leads, slugs_by_board=None, get_text_fn=None):
+    """Rewrite known hosted-board URLs to company career pages. IDs are left unchanged."""
+    slugs_by_board = {} if slugs_by_board is None else slugs_by_board
+    for lead in leads:
+        board = board_key(lead)
+        if board not in CAREERS_INDEX:
+            continue
+        if board not in slugs_by_board:
+            slugs_by_board[board] = load_career_slugs(board, get_text_fn)
+        lead["url"] = hosted_job_url(board, lead.get("title", ""), slugs_by_board[board])
+    return slugs_by_board
+
+def _urlopen(req, timeout):
+    return urllib.request.urlopen(req, timeout=timeout)
+
+def link_status(url, timeout=8, cache=None, urlopen=_urlopen):
+    """Return (kind, code, final_url). kind is 'dead' only for 404/410; 403/timeouts/other errors are 'ok'."""
+    if cache is not None and url in cache:
+        return cache[url]
+
+    def once(method):
+        req = urllib.request.Request(url, method=method, headers={"User-Agent": LINK_UA})
+        try:
+            with urlopen(req, timeout=timeout) as r:
+                code = getattr(r, "status", None) or r.getcode()
+                return code, r.geturl() or url
+        except urllib.error.HTTPError as e:
+            final = e.geturl() if hasattr(e, "geturl") else url
+            return e.code, final or url
+        except Exception:
+            return None, url
+
+    code, final = once("HEAD")
+    if code not in (200, 401, 403, 429):
+        gcode, gfinal = once("GET")
+        if gcode is None:
+            # Timeouts and transport errors are not treated as dead.
+            code, final = None, url
+        else:
+            code, final = gcode, gfinal
+    kind = "dead" if code in (404, 410) else "ok"
+    result = (kind, code, final)
+    if cache is not None:
+        cache[url] = result
+    return result
+
+def annotate_dead_links(leads, slugs_by_board=None, check_fn=None, workers=8):
+    """HEAD/GET each lead URL. On 404/410, try a known careers fallback; else note 'link may be dead'."""
+    slugs_by_board = slugs_by_board or {}
+    cache = {}
+
+    def _check(url):
+        if check_fn:
+            return check_fn(url)
+        return link_status(url, cache=cache)
+
+    unique_urls = list(dict.fromkeys(l.get("url") or "" for l in leads if l.get("url")))
+    statuses = {}
+    if check_fn is None and len(unique_urls) > 1:
+        with ThreadPoolExecutor(workers) as ex:
+            for url, result in zip(unique_urls, ex.map(_check, unique_urls)):
+                statuses[url] = result
+    else:
+        for url in unique_urls:
+            statuses[url] = _check(url)
+
+    for lead in leads:
+        url = lead.get("url") or ""
+        kind, code, _final = statuses.get(url, ("ok", None, url))
+        if kind != "dead":
+            continue
+        board = board_key(lead)
+        fallback = None
+        if board in CAREERS_INDEX:
+            fallback = hosted_job_url(board, lead.get("title", ""), slugs_by_board.get(board) or set())
+            if fallback == url:
+                fallback = CAREERS_INDEX[board] if url != CAREERS_INDEX[board] else None
+        if fallback:
+            if fallback not in statuses:
+                statuses[fallback] = _check(fallback)
+            if statuses[fallback][0] != "dead":
+                lead["url"] = fallback
+                continue
+        notes = lead.get("notes") or ""
+        if DEAD_NOTE not in notes:
+            lead["notes"] = (notes + ", " + DEAD_NOTE).lstrip(", ")
+    return leads
+
 def main():
     t0 = time.time()
     tasks = [("Greenhouse", gh, t) for t in dict.fromkeys(GREENHOUSE)] + [("Lever", lv, t) for t in LEVER] + [("Ashby", ash, t) for t in ASHBY]
@@ -326,6 +498,8 @@ def main():
     for l in sorted(leads, key=lambda x: -x["score"]):
         k = (l["company"].lower(), l["title"].lower(), l["location"].lower())
         if k not in seen_keys: seen_keys.add(k); uniq.append(l)
+    slugs_by_board = apply_hosted_career_urls(uniq)
+    annotate_dead_links(uniq, slugs_by_board=slugs_by_board)
     seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
     first_run = not seen
     today = datetime.now().strftime("%Y-%m-%d")
