@@ -24,3 +24,12 @@ History: each run also saves `history/YYYY-MM-DD.json` (gitignored; last 30 kept
 the last 7 runs behind a "Past runs" selector (shown once there are 2+ runs).
 New flag: `.seen.json` records every job ID ever shown; a lead is "new" if its ID wasn't seen before.
 Every run still lists ALL currently-open matching jobs, not just new ones.
+
+Link hygiene: Cursor and PostHog disable their public Ashby pages, so those leads are rewritten
+to cursor.com/careers/<slug> and posthog.com/careers/<slug> (or the careers index if a title
+does not uniquely match a listed slug). Before writing `latest.json`, every lead URL is
+HEAD/GET-checked; 404/410 links try a known company careers page, otherwise the lead is kept
+and noted "link may be dead". 403s, timeouts, and other errors are left unflagged. Job IDs
+are unchanged so `.seen.json` tracking still works.
+
+Tests: `python3 -m unittest discover -s tests`.
