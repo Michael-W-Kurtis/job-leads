@@ -1,0 +1,204 @@
+"""Experience-cap parsing, including titles, 2+/2-4 ranges, and Adzuna typography."""
+import os
+import sys
+import unittest
+from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import fetch_jobs as fj
+
+
+def job(title, **kw):
+    today = datetime.now(timezone.utc).date().isoformat()
+    base = dict(
+        id="t1", title=title, company="Example", location="New York, NY",
+        url="https://example.com/j", posted=today, desc="Join the team.",
+        salary="", source="Greenhouse",
+    )
+    base.update(kw)
+    return base
+
+
+class YearsReq(unittest.TestCase):
+    def test_title_6_to_9_years_exp_is_over_cap(self):
+        over, label = fj.years_req("Cybersecurity Contractor: 6-9 years Exp", "Remote contract.")
+        self.assertEqual(over, 9)
+        self.assertIsNone(label)
+
+    def test_spaced_hyphen_2_5_years_of_experience(self):
+        over, _ = fj.years_req("Release Engineer", "2 5 years of experience in Release Engineering, DevOps.")
+        self.assertEqual(over, 5)
+        over, _ = fj.years_req("Release Engineer", "2-5 years of experience in Release Engineering.")
+        self.assertEqual(over, 5)
+
+    def test_two_plus_and_two_to_four_are_over_cap(self):
+        for desc in (
+            "2+ years of experience is enough. 5+ years of experience preferred.",
+            "2–4 years of experience in implementations.",
+            "2-4 years of experience.",
+            "requires 2-4 years",
+        ):
+            over, label = fj.years_req("Embedded Implementation Consultant", desc)
+            self.assertIsNotNone(over, desc)
+            self.assertIsNone(label, desc)
+
+    def test_minimum_of_three_and_at_least_three(self):
+        self.assertIsNotNone(fj.years_req("QA Engineer", "minimum of 3 years of experience")[0])
+        self.assertIsNotNone(fj.years_req("QA Engineer", "We need at least three years of experience in testing.")[0])
+        self.assertIsNotNone(fj.years_req("SRE", "Candidates need 3+ years of experience operating Linux.")[0])
+
+    def test_eligible_zero_to_two_and_plain_two(self):
+        self.assertEqual(fj.years_req("Linux Admin", "1-2 years of experience"), (None, "asks 1–2 yrs"))
+        self.assertEqual(fj.years_req("Linux Admin", "2 years of experience"), (None, "asks 2 yrs"))
+        self.assertEqual(fj.years_req("Linux Admin", "0-2 years of experience"), (None, "asks 0–2 yrs"))
+        self.assertEqual(fj.years_req("Linux Admin", "up to 2 years of experience"), (None, "asks up to 2 yrs"))
+        self.assertEqual(fj.years_req("Linux Admin", "1+ years of experience"), (None, "asks 1+ yrs"))
+
+    def test_preferred_only_years_are_ignored(self):
+        over, label = fj.years_req("Release Engineer", "4 years of experience preferred, not required.")
+        self.assertIsNone(over)
+        self.assertIsNone(label)
+
+    def test_preferred_in_a_later_sentence_does_not_hide_required_two_plus(self):
+        over, _ = fj.years_req(
+            "Test Engineer",
+            "2+ years of experience is enough. 5+ years of experience preferred.",
+        )
+        self.assertEqual(over, 2)
+
+
+class FlaggedPostings(unittest.TestCase):
+    def test_conexess_cybersecurity_contractor_dropped_from_title(self):
+        got, why = fj.evaluate(job(
+            "Cybersecurity Contractor: 6-9 years Exp",
+            company="Conexess Group", source="Adzuna",
+            desc="Fully remote 12-month contract.",
+        ))
+        self.assertIsNone(got)
+        self.assertEqual(why, "experience")
+
+    def test_ova_release_engineer_2_5_dropped(self):
+        got, why = fj.evaluate(job(
+            "Release Engineer", company="Ova Technologies", source="Adzuna",
+            desc="2 5 years of experience in Release Engineering, DevOps, Build Engineering.",
+        ))
+        self.assertIsNone(got)
+        self.assertEqual(why, "experience")
+
+    def test_brex_embedded_implementation_2_4_dropped(self):
+        got, why = fj.evaluate(job(
+            "Embedded Implementation Consultant", company="Brex",
+            source="Greenhouse", salary="$119,000–$182,000",
+            desc="This role requires 2-4 years of experience in customer implementations.",
+        ))
+        self.assertIsNone(got)
+        self.assertEqual(why, "experience")
+
+
+class AdzunaFullText(unittest.TestCase):
+    HTML = """
+    <html><body><div class="ui-adp-content">
+    <p>Release Engineer</p>
+    <p>$86,266</p>
+    <p>per year - estimated</p>
+    <p>Job Description</p>
+    <p>2 5 years of experience in Release Engineering, DevOps.</p>
+    <p>The salary range is $90,000–$110,000 per year.</p>
+    <p>Stats for this job</p>
+    <p>Similar jobs</p>
+    <p>Systems Integration Contractor: 10 years (Expert)</p>
+    </div></body></html>
+    """
+
+    def test_html_headers_include_accept_language(self):
+        # A bare User-Agent is answered 403; these headers are required.
+        self.assertIn("Accept-Language", fj.ADZUNA_HTML_HEADERS)
+        self.assertIn("Accept", fj.ADZUNA_HTML_HEADERS)
+
+    def test_extract_drops_similar_jobs_and_estimated_widget(self):
+
+        text = fj.extract_adzuna_details_text(self.HTML)
+        self.assertIn("2 5 years of experience", text)
+        self.assertIn("$90,000–$110,000", text)
+        self.assertNotIn("10 years (Expert)", text)
+        self.assertNotIn("Stats for this job", text)
+        self.assertNotIn("Similar jobs", text)
+
+    def test_enrich_then_evaluate_drops_ova_and_parses_salary(self):
+        j = job(
+            "Release Engineer", company="Ova Technologies", source="Adzuna",
+            id="az:5978696559", desc="We are seeking a Release Engineer.",
+        )
+        kept, why = fj.evaluate(dict(j))
+        self.assertIsNotNone(kept, why)
+        fj.enrich_adzuna_jobs(
+            [j], get_text_fn=lambda url: self.HTML,
+            use_disk=False, sleep_fn=lambda: None, cache={},
+        )
+        self.assertFalse(j.get("desc_truncated"))
+        self.assertIn("2 5 years", j["desc"])
+        self.assertTrue(j["salary"].startswith("$90,000"))
+        got, why = fj.evaluate(j)
+        self.assertIsNone(got)
+        self.assertEqual(why, "experience")
+
+    def test_enrich_marks_truncated_when_fetch_fails_and_skips_http_when_cached(self):
+        j = job("Release Engineer", source="Adzuna", id="az:1", desc="A short snippet.")
+        calls = []
+
+        def getter(url):
+            calls.append(url)
+            raise TimeoutError("nope")
+
+        cache = {}
+        fj.enrich_adzuna_jobs(
+            [j], get_text_fn=getter, use_disk=False, sleep_fn=lambda: None, cache=cache,
+        )
+        self.assertTrue(j.get("desc_truncated"))
+        self.assertEqual(len(calls), 1)
+        # Second enrich with the same cache must not hit the network again.
+        j2 = job("Release Engineer", source="Adzuna", id="az:1", desc="A short snippet.")
+        fj.enrich_adzuna_jobs(
+            [j2], get_text_fn=getter, use_disk=False, sleep_fn=lambda: None, cache=cache,
+        )
+        self.assertEqual(len(calls), 1)
+        kept, why = fj.evaluate(j)
+        self.assertIsNotNone(kept, why)
+        self.assertIn("description truncated", kept["notes"])
+
+    def test_enrich_cap_marks_overflow_truncated_without_fetch(self):
+        jobs = [
+            job("Release Engineer", source="Adzuna", id=f"az:{i}", desc="Seeking a release engineer.", score=10 - i)
+            for i in range(3)
+        ]
+        calls = []
+        fj.enrich_adzuna_jobs(
+            jobs, get_text_fn=lambda url: calls.append(url) or self.HTML,
+            use_disk=False, sleep_fn=lambda: None, cache={}, limit=1,
+        )
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(sum(1 for j in jobs if j.get("desc_truncated")), 2)
+
+
+class NetworkingTitles(unittest.TestCase):
+    def test_network_and_noc_titles_are_kept_and_noc_gets_fit_bump(self):
+        for title, category in (
+            ("Network Engineer", "Networking"),
+            ("Network Administrator", "Networking"),
+            ("Network Technician", "Networking"),
+            ("NOC Technician", "Networking"),
+            ("NOC Engineer", "Networking"),
+            ("NOC Analyst", "Networking"),
+            ("Network Operations Engineer", "Networking"),
+        ):
+            got, why = fj.evaluate(job(title))
+            self.assertIsNotNone(got, f"{title} rejected as {why}")
+            self.assertEqual(got["category"], category, title)
+        noc, _ = fj.evaluate(job("NOC Technician"))
+        # FIT bump of 2 plus recency of a same-day posting (2). No years bonus.
+        self.assertGreaterEqual(noc["score"], 4)
+        self.assertTrue(fj.FIT_RE.search("NOC Technician"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -13,8 +13,7 @@ queried when `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` are set in the environment (se
 `.env.example`). If either is unset, Adzuna is skipped with a log line and the ATS
 sources still run. Adzuna results use the same filters and the same
 company+title+location de-duplication as the other sources; seen-job IDs are prefixed
-`az:`. Each run makes at most 18 Adzuna requests (7 keyword queries, up to 2 pages of
-50, New York NY within 50 km, last 30 days) so a daily job stays under ~25 calls.
+`az:`. Each run makes at most 20 Adzuna search requests (8 keyword queries including network engineer and NOC, up to 2 pages of 50, New York NY within 50 km, last 30 days). Search hits only include a short description snippet and often no real salary (predicted salaries are ignored). After cheap filters, up to 40 surviving Adzuna ads are fetched from the public details page, cached by job ID under `.adzuna-cache/` (gitignored), with a short pause between requests. If the full text cannot be fetched, the lead is kept only if title and snippet still pass, noted "description truncated", and scored a point lower.
 The Hacker News "Who is hiring" fetcher is still in the script and is not called.
 
 Title match is case-insensitive.
@@ -29,7 +28,7 @@ Kept title families:
 - The standalone word cyber (`Cyber Engineer`, `Cyber Analyst`). The old substring `cyber` also matched those, and it matched unrelated words such as cybernetics. Unrelated cyber-prefix words are now left out.
 - Infrastructure Engineer already matched the word `infrastructure` (so did "Strategy & Operations, Infrastructure"). `Infra Engineer` is the added abbreviation. A plain Infrastructure Architect stays out.
 - Data Center Engineer, Datacenter Engineer, and Data Centre Engineer already matched `data center` / `datacenter` / `data centre`. `Data-Center` and `Data-Centre` are the added hyphenated spellings. These stay under Hardware unless the title also says forward deployed.
-- Networking, databases, integration and implementation, hardware and data center.
+- Networking and NOC (network engineer, administrator, technician; NOC technician, engineer, or analyst; network operations), databases, integration and implementation, hardware and data center.
 - Solutions Architect stays a seniority exclusion. The exception is an explicit junior marker on that title: Associate, Junior, Jr, New Grad, Early Career, Entry-Level, Apprentice, or level I, including Cloud / Infrastructure / Technical Solutions Architect with one of those markers. A new-grad sentence in the ad, or an ad that never states years, does not make a plain Solutions Architect eligible. Associate Cloud Architect, Cloud Architect, Enterprise Architect, and other architect titles stay out. Years, pay, location, and software-title rules still apply.
 - QA and testing: QA, SQA, quality assurance, test engineer, testing engineer, test analyst, manual tester, software tester, software test engineer, application tester, and application testing.
 - Performance: performance engineer, performance testing, performance test engineer, load testing, and application or systems performance engineer, analyst, or testing roles.
@@ -47,7 +46,7 @@ Dropped titles:
 
 Other caps, unchanged:
 
-- Experience: keep 0–2 years required (`2+` and `2–4` stay). Drop 3+ including "at least three". Years that are only preferred are ignored. An ad that states no years is kept and noted "no years req. found". That note is not a 0–2 year finding, and it does not waive a seniority or title rule.
+- Experience: keep 0–2 years required (a plain "2 years", "1–2", "0–2", or "up to 2" stay). Drop anything whose required ask goes above 2 years, including `2+`, `at least 2`, `2–4`, `2–5`, `6–9 years Exp` in the title, "minimum of 3", and "at least three". Years that are only preferred are ignored. Years are read from the title as well as the job text. An ad that states no years is kept and noted "no years req. found". That note is not a 0–2 year finding, and it does not waive a seniority or title rule.
 - Location: NYC metro (New York, NYC, Manhattan, Brooklyn, Queens), or remote that is US / Americas or that does not name another country.
 - Pay: drop a posted minimum of $150K or more. Unknown pay stays. No employer skips this cap.
 - Age: drop postings older than 182 days.
@@ -75,7 +74,7 @@ Tests: `python3 -m unittest discover -s tests`.
 
 Use this in place of the older "How this works" bullets. Those bullets still describe a Jane Street exception.
 
-- Reads each full job ad. Keeps 0–2 years required (2+ or 2–4 is fine) and drops 3+ (preferred years are ignored).
+- Reads each full job ad (and, for Adzuna, the details page when the search snippet is too short). Keeps 0–2 years required (a plain 2 years, 1–2, or up to 2). Drops 2+, 2–4, 2–5, title phrases like "6–9 years Exp", and 3+ (preferred years are ignored).
 - Keeps support, IT, Linux, cloud/DevOps, SRE/site reliability, systems engineer, infrastructure engineer (and infra engineer), data center / datacenter / data-center engineer, security and cybersecurity (also "cyber security", "cyber-security", and the word cyber), networking, databases, integration, hardware, QA/testing (QA, quality assurance, test and testing engineer, software tester, application tester/testing, manual QA), performance engineer and performance/load testing, release engineer, and production support engineer. Junior solutions architect titles are kept only with an explicit junior marker (associate, junior, jr, new grad, early career, entry-level, apprentice, or level I).
 - Drops software-developer and software-engineer roles, including SDET, software engineer in test, and forward deployed software engineer. Drops a bare Forward Deployed Engineer. Drops software or frontend/backend/web roles that only mention performance.
 - Drops senior, staff, principal, lead, manager, director, VP, head, architect, chief, II/III/IV, and interns. A plain Solutions Architect stays out even when the ad does not state years.
