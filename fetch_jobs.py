@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Fetch NYC-metro entry-level ops, SRE, security, and QA leads from public ATS boards."""
-import json, re, time, html, os, sys, urllib.request, urllib.error
+"""Fetch NYC-metro entry-level ops, SRE, security, and QA leads from public ATS boards and Adzuna."""
+import json, re, time, html, os, sys, urllib.parse, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
@@ -251,6 +251,141 @@ def hn():
                    company=first[0][:60], location=t[:300], url=f"https://news.ycombinator.com/item?id={c['id']}",
                    posted=(c.get("created_at") or "")[:10], desc=t, salary="", source="HN Who is hiring")
 
+
+# Optional Adzuna source. Credentials come from ADZUNA_APP_ID and ADZUNA_APP_KEY.
+# Free-tier call volume is small, so a run is capped well under 25 requests.
+ADZUNA_API = "https://api.adzuna.com/v1/api/jobs/us/search/{page}"
+ADZUNA_RESULTS_PER_PAGE = 50
+ADZUNA_MAX_PAGES = 2
+ADZUNA_MAX_CALLS = 18
+ADZUNA_MAX_DAYS_OLD = 30
+ADZUNA_WHERE = "New York, NY"
+ADZUNA_DISTANCE_KM = 50
+# One request per query for page 1; a second page only if that query still has results
+# and the call budget remains. what_or terms are OR'd; what is a general keyword search.
+ADZUNA_QUERIES = (
+    {"what_or": "devops sre sysadmin linux unix"},
+    {"what": "cybersecurity"},
+    {"what": "IT support"},
+    {"what_or": "cloud reliability helpdesk"},
+    {"what_or": "QA network hardware integration"},
+    {"what": "systems engineer"},
+    {"what": "project coordinator"},
+)
+
+
+def adzuna_credentials():
+    """Return (app_id, app_key), or ("", "") if either is unset."""
+    app_id = (os.environ.get("ADZUNA_APP_ID") or "").strip()
+    app_key = (os.environ.get("ADZUNA_APP_KEY") or "").strip()
+    if not app_id or not app_key:
+        return "", ""
+    return app_id, app_key
+
+
+def adzuna_salary(raw):
+    """Format a known (not predicted) salary as a $min–$max range parse_pay can read."""
+    if str(raw.get("salary_is_predicted") or "0") in ("1", "true", "True"):
+        return ""
+    try:
+        smin = raw.get("salary_min")
+        smax = raw.get("salary_max")
+        if smin is None and smax is None:
+            return ""
+        a = int(float(smin if smin is not None else smax))
+        b = int(float(smax if smax is not None else smin))
+        if a < 20000 and b < 20000:
+            return ""
+        return f"${a:,}–${b:,}"
+    except (TypeError, ValueError):
+        return ""
+
+
+def adzuna_job(raw):
+    """Normalize one Adzuna search hit to the common job dict."""
+    company = ((raw.get("company") or {}) if isinstance(raw.get("company"), dict) else {}).get("display_name") or ""
+    location = ((raw.get("location") or {}) if isinstance(raw.get("location"), dict) else {}).get("display_name") or ""
+    created = raw.get("created") or ""
+    return dict(
+        id=f"az:{raw.get('id')}",
+        title=raw.get("title") or "",
+        company=company,
+        location=location,
+        url=raw.get("redirect_url") or "",
+        posted=created[:10],
+        desc=strip(raw.get("description") or ""),
+        salary=adzuna_salary(raw),
+        source="Adzuna",
+    )
+
+
+def adzuna_search_url(page, app_id, app_key, query):
+    params = {
+        "app_id": app_id,
+        "app_key": app_key,
+        "results_per_page": ADZUNA_RESULTS_PER_PAGE,
+        "where": ADZUNA_WHERE,
+        "distance": ADZUNA_DISTANCE_KM,
+        "max_days_old": ADZUNA_MAX_DAYS_OLD,
+        "sort_by": "date",
+        "content-type": "application/json",
+    }
+    params.update(query)
+    return ADZUNA_API.format(page=page) + "?" + urllib.parse.urlencode(params)
+
+
+def fetch_adzuna(get_fn=None, log=None, sleep_fn=None):
+    """Fetch and normalize Adzuna listings.
+
+    If ADZUNA_APP_ID or ADZUNA_APP_KEY is unset, log a line and return
+    {"status": "skipped", "jobs": [], "calls": 0}. Never logs credentials or request URLs.
+    """
+    log = print if log is None else log
+    app_id, app_key = adzuna_credentials()
+    if not app_id or not app_key:
+        log("Adzuna skipped: ADZUNA_APP_ID or ADZUNA_APP_KEY is unset")
+        return {"status": "skipped", "jobs": [], "calls": 0}
+    getter = get_fn or get
+    pause = sleep_fn if sleep_fn is not None else (lambda: time.sleep(0.15))
+    jobs, seen, calls, err = [], set(), 0, None
+    for query in ADZUNA_QUERIES:
+        exhausted = False
+        for page in range(1, ADZUNA_MAX_PAGES + 1):
+            if calls >= ADZUNA_MAX_CALLS:
+                exhausted = True
+                break
+            try:
+                data = getter(adzuna_search_url(page, app_id, app_key, query)) or {}
+            except Exception as e:
+                code = getattr(e, "code", None)
+                err = f"HTTP {code}" if code else type(e).__name__
+                log(f"Adzuna request failed: {err}")
+                if jobs:
+                    return {"status": "ok", "jobs": jobs, "calls": calls, "error": err}
+                return {"status": "failed", "jobs": [], "calls": calls, "error": err}
+            calls += 1
+            results = data.get("results") or []
+            for raw in results:
+                job = adzuna_job(raw)
+                if job["id"] == "az:None" or not job["title"]:
+                    continue
+                if job["id"] in seen:
+                    continue
+                seen.add(job["id"])
+                jobs.append(job)
+            total = data.get("count")
+            if len(results) < ADZUNA_RESULTS_PER_PAGE:
+                break
+            if total is not None and page * ADZUNA_RESULTS_PER_PAGE >= int(total):
+                break
+            pause()
+        if calls >= ADZUNA_MAX_CALLS:
+            break
+        if not exhausted:
+            pause()
+    return {"status": "ok", "jobs": jobs, "calls": calls}
+
+
 def loc_class(loc):
     if NYC_RE.search(loc): return "NYC"
     if REMOTE_RE.search(loc):
@@ -491,6 +626,27 @@ def main():
         for j in jobs:
             if excluded_company(j["company"], tok) or j["company"].strip().lower() in EXCLUDE_COMPANIES or tok in EXCLUDE_COMPANIES:
                 stats["rejected"]["excluded company"] = stats["rejected"].get("excluded company", 0) + 1; continue
+            r, why = evaluate(j)
+            if not r: stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
+            if r: leads.append(r); s["leads"] += 1
+    az = fetch_adzuna()
+    s = stats["sources"].setdefault("Adzuna", {"boards_ok": 0, "postings": 0, "leads": 0, "api_calls": az.get("calls", 0)})
+    if az["status"] == "skipped":
+        s["skipped"] = "credentials unset"
+    elif az["status"] == "failed":
+        stats["boards_failed"] += 1
+        if az.get("error"):
+            s["error"] = az["error"]
+    else:
+        s["boards_ok"] = 1
+        s["postings"] = len(az["jobs"])
+        s["api_calls"] = az["calls"]
+        stats["boards_ok"].append("Adzuna")
+        stats["postings_scanned"] += len(az["jobs"])
+        for j in az["jobs"]:
+            if excluded_company(j["company"]) or j["company"].strip().lower() in EXCLUDE_COMPANIES:
+                stats["rejected"]["excluded company"] = stats["rejected"].get("excluded company", 0) + 1
+                continue
             r, why = evaluate(j)
             if not r: stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
             if r: leads.append(r); s["leads"] += 1

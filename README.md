@@ -2,13 +2,20 @@
 
 Daily entry-level NYC-metro leads for DevOps, cloud, Linux, sysadmin, IT support, SRE, security, and QA. Software development roles are left out.
 
-Run: `python3 fetch_jobs.py` (stdlib only, ~25 s). Output: `latest.json` (leads + stats).
+Run: `python3 fetch_jobs.py` (stdlib only, ~25 s plus a few Adzuna calls when keys are set). Output: `latest.json` (leads + stats).
 State: `.seen.json` (gitignored) holds seen job IDs so later runs flag "new".
 Postings older than 6 months (182 days) are dropped; 121–182 days old are kept but noted "old post".
 
-Sources (no keys): public Greenhouse, Lever, and Ashby job boards for a hand-picked company
-list (edit the lists at the top of the script; failing slugs are skipped). The Hacker News
-"Who is hiring" fetcher is still in the script and is not called.
+Sources: public Greenhouse, Lever, and Ashby job boards for a hand-picked company
+list (edit the lists at the top of the script; failing slugs are skipped). No keys needed
+for those boards. An optional [Adzuna](https://developer.adzuna.com/) source is also
+queried when `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` are set in the environment (see
+`.env.example`). If either is unset, Adzuna is skipped with a log line and the ATS
+sources still run. Adzuna results use the same filters and the same
+company+title+location de-duplication as the other sources; seen-job IDs are prefixed
+`az:`. Each run makes at most 18 Adzuna requests (7 keyword queries, up to 2 pages of
+50, New York NY within 50 km, last 30 days) so a daily job stays under ~25 calls.
+The Hacker News "Who is hiring" fetcher is still in the script and is not called.
 
 Title match is case-insensitive.
 
