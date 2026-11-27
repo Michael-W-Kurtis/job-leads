@@ -564,16 +564,25 @@ class PayAndRoleQuality(TitleCoverage):
         self.assert_kept("Customer Support Specialist", "Support/IT")
         self.assert_kept("Technical Support Engineer", "Support/IT")
 
-    def test_equity_only_and_unpaid_are_dropped_as_pay(self):
-        self.assert_dropped(
-            "DevOps Engineer", "pay",
+    def test_equity_only_is_kept_and_labeled_unpaid_is_dropped(self):
+        got = self.assert_kept(
+            "DevOps Engineer", "DevOps/Cloud",
             desc="THIS IS AN EQUITY (COMPANY SHARES) ROLE ONLY. THERE IS NO BASE SALARY.",
         )
-        self.assert_dropped(
-            "DevOps Engineer", "pay",
+        self.assertEqual(got["salary"], "Equity only")
+        got = self.assert_kept(
+            "DevOps Engineer", "DevOps/Cloud",
             desc="Bizmoni currently offers ONLY an equity-based compensation model. "
                  "Compensation is provided in company equity.",
         )
+        self.assertEqual(got["salary"], "Equity only")
+        # An estimated Adzuna figure must not replace the Equity only label.
+        got = self.assert_kept(
+            "DevOps Engineer", "DevOps/Cloud",
+            desc="DevOps Engineer\n$155,319\nper year - estimated\n"
+                 "THIS IS AN EQUITY (COMPANY SHARES) ROLE ONLY. THERE IS NO BASE SALARY.",
+        )
+        self.assertEqual(got["salary"], "Equity only")
         self.assert_dropped(
             "Linux Administrator", "pay",
             desc="This is an unpaid internship-style contributor role.",

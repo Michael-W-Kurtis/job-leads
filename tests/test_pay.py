@@ -1,4 +1,4 @@
-"""Unit tests for salary parsing and unpaid/equity-only detection."""
+"""Unit tests for salary parsing and unpaid / equity-only detection."""
 import os
 import sys
 import unittest
@@ -53,17 +53,24 @@ class ParsePay(unittest.TestCase):
 
 class EquityAndGigs(unittest.TestCase):
     def test_equity_only_language(self):
-        self.assertTrue(fj.unpaid_or_equity_only(
+        self.assertTrue(fj.equity_only(
             "THIS IS AN EQUITY (COMPANY SHARES) ROLE ONLY. THERE IS NO BASE SALARY."
         ))
-        self.assertTrue(fj.unpaid_or_equity_only(
+        self.assertTrue(fj.equity_only(
             "We currently offer ONLY an equity-based compensation model."
         ))
-        self.assertTrue(fj.unpaid_or_equity_only("This is an unpaid role."))
-        self.assertFalse(fj.unpaid_or_equity_only(
+        self.assertFalse(fj.equity_only("This is an unpaid role."))
+        self.assertFalse(fj.equity_only(
             "Competitive base salary plus equity."
         ))
-        self.assertFalse(fj.unpaid_or_equity_only("DevOps Engineer on a salaried team."))
+        self.assertFalse(fj.equity_only("DevOps Engineer on a salaried team."))
+
+    def test_unpaid_language(self):
+        self.assertTrue(fj.unpaid("This is an unpaid role."))
+        self.assertFalse(fj.unpaid(
+            "THIS IS AN EQUITY (COMPANY SHARES) ROLE ONLY. THERE IS NO BASE SALARY."
+        ))
+        self.assertFalse(fj.unpaid("Competitive base salary plus equity."))
 
     def test_per_task_and_ai_training(self):
         self.assertTrue(fj.per_task_pay("Compensation: $80–$150 per task"))
