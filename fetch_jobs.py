@@ -282,10 +282,10 @@ EQUITY_ONLY_RE = re.compile(
     r"only\s+(?:an?\s+)?equity|"
     r"there\s+is\s+no\s+base\s+salary|"
     r"\bno\s+base\s+salary\b|"
-    r"compensation is provided in company equity|"
-    r"\bunpaid\b",
+    r"compensation is provided in company equity",
     re.I,
 )
+UNPAID_RE = re.compile(r"\bunpaid\b", re.I)
 PER_TASK_PAY_RE = re.compile(r"\$[^.\n]{0,60}\bper\s+task\b|\bper\s+task\b.{0,40}\$", re.I)
 AI_TRAINING_GIG_RE = re.compile(
     r"AI training projects?|contribute to AI training|"
@@ -322,10 +322,20 @@ COORDINATOR_TECH_RE = re.compile(
 )
 
 
-def unpaid_or_equity_only(*texts):
-    """True when the posting is unpaid or equity-only, with no base salary."""
+def equity_only(*texts):
+    """True when the posting is equity-only, with no base salary.
+
+    Unpaid roles are handled separately and are still dropped. Salary plus
+    equity does not match.
+    """
     blob = "\n".join(t for t in texts if t)
     return bool(blob and EQUITY_ONLY_RE.search(blob))
+
+
+def unpaid(*texts):
+    """True when the posting is unpaid (not merely equity-only)."""
+    blob = "\n".join(t for t in texts if t)
+    return bool(blob and UNPAID_RE.search(blob))
 
 
 def per_task_pay(*texts):
@@ -646,12 +656,14 @@ def evaluate(j):
     if ai_training_gig(title, desc): return None, "irrelevant title"
     over, ylabel = years_req(title, desc)
     if over is not None: return None, "experience"
-    if unpaid_or_equity_only(title, desc): return None, "pay"
+    if unpaid(title, desc): return None, "pay"
     if per_task_pay(title, desc): return None, "pay"
+    is_equity_only = equity_only(title, desc)
     pmin, pmax = (None, None)
-    if j["salary"]: pmin, pmax = parse_pay(j["salary"])
-    if pmin is None: pmin, pmax = parse_pay(desc)
-    if pmin is not None and pmin >= 150000: return None, "pay"
+    if not is_equity_only:
+        if j["salary"]: pmin, pmax = parse_pay(j["salary"])
+        if pmin is None: pmin, pmax = parse_pay(desc)
+        if pmin is not None and pmin >= 150000: return None, "pay"
     try: age = (datetime.now(timezone.utc).date() - datetime.strptime(j["posted"], "%Y-%m-%d").date()).days
     except Exception: age = None
     if age is not None and age > 182: return None, "older than 6 months"
@@ -670,7 +682,10 @@ def evaluate(j):
     if age is not None:
         score += 2 if age <= 7 else 1 if age <= 30 else 0
         if age > 120: notes.append("old post")
-    if pmin is not None:
+    if is_equity_only:
+        # The page Pay column and Telegram lead line both display salary as-is.
+        j["salary"] = "Equity only"
+    elif pmin is not None:
         j["salary"] = f"${pmin/1000:.0f}K–${pmax/1000:.0f}K"
         if pmax >= 150000: notes.append("top of range ≥$150K")
     cat = next(c for c, rx in CATS if re.search(rx, title if not j["source"].startswith("HN") else j["desc"][:250], re.I))
