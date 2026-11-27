@@ -224,15 +224,136 @@ def years_req(*texts):
     low, high, plus, atmost = kept[-1]
     return None, _eligible_years_label(low, high, plus, atmost)
 
+PAY_AMOUNT = (
+    r"\$\s*"
+    r"(\d{1,3}(?:,\d{3})+(?:\.\d{2})?"
+    r"|\d{4,7}(?:\.\d{2})?"
+    r"|\d{2,3}(?:\.\d{1,2})?\s*[kK])"
+)
+PAY_RANGE_RE = re.compile(
+    PAY_AMOUNT + r"\s*(?:[-–—]|to)\s*(?:USD\s*)?(?:[A-Z]{1,3})?" + PAY_AMOUNT,
+    re.I,
+)
+PAY_SINGLE_RE = re.compile(PAY_AMOUNT, re.I)
+PAY_ESTIMATED_RE = re.compile(r"estimat|predict|salary comparison", re.I)
+
+def _pay_val(tok):
+    tok = tok.replace(",", "").replace(" ", "")
+    return float(tok[:-1]) * 1000 if tok[-1] in "kK" else float(tok)
+
+def _pay_is_estimated(text, start, end):
+    """True when this figure is labeled estimated/predicted on its own line.
+
+    Only the current line before the amount, plus a short window after it, is
+    checked so a later posted salary is not swallowed by an earlier estimate.
+    """
+    line_start = text.rfind("\n", 0, start) + 1
+    after = text[end:min(len(text), end + 40)]
+    return bool(PAY_ESTIMATED_RE.search(text[line_start:start] + after))
+
 def parse_pay(text):
-    """Return (min,max) annual USD from first $ range in text, or (None,None)."""
-    m = re.search(r"\$\s?(\d{2,3}(?:,\d{3})+|\d{2,3}(?:\.\d)?\s?[kK])\s*(?:[-–—]|to)\s*(?:USD\s*)?(?:[A-Z]{1,3})?\$?\s?(\d{2,3}(?:,\d{3})+|\d{2,3}(?:\.\d)?\s?[kK])", text)
-    if not m: return None, None
-    def v(x):
-        x = x.replace(",", "").replace(" ", "")
-        return float(x[:-1]) * 1000 if x[-1] in "kK" else float(x)
-    a, b = v(m.group(1)), v(m.group(2))
-    return (a, b) if a >= 20000 else (None, None)
+    """Return (min,max) annual USD from the first posted salary, or (None,None).
+
+    Accepts a $ range or a single $ figure, with or without thousands
+    separators and optional cents. Ignores Adzuna/board 'estimated' or
+    'predicted' figures. Amounts under $20,000 are ignored so hourly, per-task,
+    and stipend figures are not treated as annual pay.
+    """
+    if not text:
+        return None, None
+    for m in PAY_RANGE_RE.finditer(text):
+        if _pay_is_estimated(text, m.start(), m.end()):
+            continue
+        a, b = _pay_val(m.group(1)), _pay_val(m.group(2))
+        lo, hi = (a, b) if a <= b else (b, a)
+        if lo >= 20000:
+            return lo, hi
+    for m in PAY_SINGLE_RE.finditer(text):
+        if _pay_is_estimated(text, m.start(), m.end()):
+            continue
+        a = _pay_val(m.group(1))
+        if a >= 20000:
+            return a, a
+    return None, None
+
+
+EQUITY_ONLY_RE = re.compile(
+    r"equity[-\s]+only|"
+    r"only\s+(?:an?\s+)?equity|"
+    r"there\s+is\s+no\s+base\s+salary|"
+    r"\bno\s+base\s+salary\b|"
+    r"compensation is provided in company equity|"
+    r"\bunpaid\b",
+    re.I,
+)
+PER_TASK_PAY_RE = re.compile(r"\$[^.\n]{0,60}\bper\s+task\b|\bper\s+task\b.{0,40}\$", re.I)
+AI_TRAINING_GIG_RE = re.compile(
+    r"AI training projects?|contribute to AI training|"
+    r"AI training (?:data|platform|tasks?)",
+    re.I,
+)
+CODING_POSITION_RE = re.compile(
+    r"(?:position|role|title)\s*:\s*software\s+(?:engineer|developer)",
+    re.I,
+)
+# Clinical/medical department words in the title. Bare "clinical", "hospital",
+# and "medical" are omitted so hospital IT and medical-device field service stay in.
+CLINICAL_TITLE_RE = re.compile(
+    r"cardiolog|cardiac|oncolog|\bnursing\b|\bnurse\b|radiolog|neurolog|"
+    r"pediatric|obstetric|gynecolog|anesthes|orthopedic|psychiatr|"
+    r"pulmonolog|nephrolog|gastroenterolog|hematolog|ophthalmolog|"
+    r"\bpharmacy\b|\bpharmacist\b|\bmedical assistant\b|\bpatient care\b",
+    re.I,
+)
+SOCIAL_CX_RE = re.compile(
+    r"social support|community (?:support|manager|management|moderator)|"
+    r"social media support",
+    re.I,
+)
+COORDINATOR_TITLE_RE = re.compile(
+    r"\b(?:project|program)\s+(?:coordinator|associate)s?\b",
+    re.I,
+)
+COORDINATOR_TECH_RE = re.compile(
+    r"\b(?:it|information technology|technical|technology|systems?|"
+    r"infrastructure|implementation|integration|software|security|cloud|"
+    r"devops|network|sre|qa|linux|hardware)\b",
+    re.I,
+)
+
+
+def unpaid_or_equity_only(*texts):
+    """True when the posting is unpaid or equity-only, with no base salary."""
+    blob = "\n".join(t for t in texts if t)
+    return bool(blob and EQUITY_ONLY_RE.search(blob))
+
+
+def per_task_pay(*texts):
+    blob = "\n".join(t for t in texts if t)
+    return bool(blob and PER_TASK_PAY_RE.search(blob))
+
+
+def ai_training_gig(*texts):
+    blob = "\n".join(t for t in texts if t)
+    return bool(blob and AI_TRAINING_GIG_RE.search(blob))
+
+
+def clinical_title(title):
+    return bool(title and CLINICAL_TITLE_RE.search(title))
+
+
+def social_cx_title(title):
+    return bool(title and SOCIAL_CX_RE.search(title))
+
+
+def coordinator_without_tech(title):
+    """Bare project/program coordinator titles are not IT roles.
+
+    IT Project Coordinator, Technical Program Coordinator, and similar stay in.
+    """
+    if not title or not COORDINATOR_TITLE_RE.search(title):
+        return False
+    return not COORDINATOR_TECH_RE.search(title)
 
 # Jane Street is excluded entirely (no new-grad or unpublished-salary exception).
 EXCLUDE_COMPANIES = {"jane street", "janestreet"}
@@ -250,16 +371,20 @@ def excluded_company(company, token=""):
             return True
     return False
 
-def coding_excluded(title):
+def coding_excluded(title, desc=""):
     """True for software-development titles, including SDET.
 
     The word engineer is not itself a coding signal. Support titles stay eligible.
     Software Tester / Software Test Engineer stay eligible. A software, web, or
-    frontend title that only mentions performance does not.
+    frontend title that only mentions performance does not. A posting whose
+    body names the position as Software Engineer / Developer is also excluded,
+    because some boards retitle those ads (e.g. 'Systems Engineer').
     """
     if DEV_IN_TEST_RE.search(title):
         return True
     if re.search(r"\bweb\b", title, re.I) and re.search(r"\bperformance\b", title, re.I):
+        return True
+    if desc and CODING_POSITION_RE.search(desc):
         return True
     if not CODING_RE.search(title):
         return False
@@ -363,6 +488,7 @@ ADZUNA_WHERE = "New York, NY"
 ADZUNA_DISTANCE_KM = 50
 # One request per query for page 1; a second page only if that query still has results
 # and the call budget remains. what_or terms are OR'd; what is a general keyword search.
+# category=it-jobs is applied in adzuna_search_url for every query.
 ADZUNA_QUERIES = (
     {"what_or": "devops sre sysadmin linux unix"},
     {"what": "cybersecurity"},
@@ -370,7 +496,7 @@ ADZUNA_QUERIES = (
     {"what_or": "cloud reliability helpdesk"},
     {"what_or": "QA network hardware integration NOC"},
     {"what": "systems engineer"},
-    {"what": "project coordinator"},
+    {"what_or": "IT coordinator technical coordinator"},
     {"what": "network engineer"},
 )
 
@@ -429,6 +555,7 @@ def adzuna_search_url(page, app_id, app_key, query):
         "distance": ADZUNA_DISTANCE_KM,
         "max_days_old": ADZUNA_MAX_DAYS_OLD,
         "sort_by": "date",
+        "category": "it-jobs",
         "content-type": "application/json",
     }
     params.update(query)
@@ -506,15 +633,24 @@ def evaluate(j):
         if NONTECH_RE.search(title) or not TITLE_RE.search(title):
             if DEV_IN_TEST_RE.search(title): return None, "coding role"
             return None, "irrelevant title"
-        if coding_excluded(title): return None, "coding role"
+        if coding_excluded(title, j.get("desc") or ""): return None, "coding role"
         if senior_excluded(title): return None, "senior title"
+        if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title):
+            return None, "irrelevant title"
         lc = loc_class(j["location"])
         if not lc: return None, "location"
-    over, ylabel = years_req(title, j.get("desc") or "")
+    desc = j.get("desc") or ""
+    if coding_excluded(title, desc): return None, "coding role"
+    if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title):
+        return None, "irrelevant title"
+    if ai_training_gig(title, desc): return None, "irrelevant title"
+    over, ylabel = years_req(title, desc)
     if over is not None: return None, "experience"
+    if unpaid_or_equity_only(title, desc): return None, "pay"
+    if per_task_pay(title, desc): return None, "pay"
     pmin, pmax = (None, None)
     if j["salary"]: pmin, pmax = parse_pay(j["salary"])
-    if pmin is None: pmin, pmax = parse_pay(j["desc"])
+    if pmin is None: pmin, pmax = parse_pay(desc)
     if pmin is not None and pmin >= 150000: return None, "pay"
     try: age = (datetime.now(timezone.utc).date() - datetime.strptime(j["posted"], "%Y-%m-%d").date()).days
     except Exception: age = None

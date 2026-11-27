@@ -113,6 +113,7 @@ class CredentialsAndFetch(unittest.TestCase):
             self.assertEqual(qs.get("results_per_page"), [str(fj.ADZUNA_RESULTS_PER_PAGE)])
             self.assertEqual(qs.get("max_days_old"), [str(fj.ADZUNA_MAX_DAYS_OLD)])
             self.assertEqual(qs.get("distance"), [str(fj.ADZUNA_DISTANCE_KM)])
+            self.assertEqual(qs.get("category"), ["it-jobs"])
             self.assertTrue(parsed.path.endswith("/search/1"))
             return {
                 "count": 2,

@@ -333,7 +333,7 @@ class TitleCoverage(unittest.TestCase):
     def test_existing_page_titles_still_pass_for_other_companies(self):
         titles = [
             "Customer Support Engineer",
-            "Social Support Specialist I",
+            # Social Support Specialist I is now dropped as non-IT CX.
             "Support Engineer I (NYC, Weekend Shift)",
             "Implementation Specialist I",
             "IT Specialist",
@@ -537,6 +537,99 @@ class TitleCoverage(unittest.TestCase):
         self.assert_kept("Deployment Engineer", "Integration/PM")
         self.assert_kept("Field Engineer", "Integration/PM")
         self.assert_kept("Infrastructure Engineer", "DevOps/Cloud")
+
+
+class PayAndRoleQuality(TitleCoverage):
+
+    def test_clinical_and_bare_coordinator_titles_are_dropped(self):
+        for title in (
+            "Project Coordinator I - Cardiology",
+            "Project Coordinator I – Cardiology",
+            "Cardiology Project Coordinator",
+            "Program Coordinator",
+            "Project Coordinator",
+            "Project Associate",
+            "Oncology Program Coordinator",
+        ):
+            self.assert_dropped(title, "irrelevant title")
+        self.assert_kept("IT Project Coordinator", "Integration/PM")
+        self.assert_kept("Technical Program Coordinator", "Integration/PM")
+        self.assert_kept("Infrastructure Project Coordinator", "Integration/PM")
+        self.assert_kept("Implementation Coordinator", "Integration/PM")
+
+    def test_social_support_is_dropped_customer_support_stays(self):
+        self.assert_dropped("Social Support Specialist I", "irrelevant title")
+        self.assert_dropped("Community Support Specialist", "irrelevant title")
+        self.assert_kept("Associate Customer Support Specialist", "Support/IT")
+        self.assert_kept("Customer Support Specialist", "Support/IT")
+        self.assert_kept("Technical Support Engineer", "Support/IT")
+
+    def test_equity_only_and_unpaid_are_dropped_as_pay(self):
+        self.assert_dropped(
+            "DevOps Engineer", "pay",
+            desc="THIS IS AN EQUITY (COMPANY SHARES) ROLE ONLY. THERE IS NO BASE SALARY.",
+        )
+        self.assert_dropped(
+            "DevOps Engineer", "pay",
+            desc="Bizmoni currently offers ONLY an equity-based compensation model. "
+                 "Compensation is provided in company equity.",
+        )
+        self.assert_dropped(
+            "Linux Administrator", "pay",
+            desc="This is an unpaid internship-style contributor role.",
+        )
+        # Salary plus equity remains eligible when the cash floor is under $150K.
+        got = self.assert_kept(
+            "DevOps Engineer", "DevOps/Cloud",
+            salary="$90,000–$120,000",
+            desc="Competitive base salary plus equity.",
+        )
+        self.assertEqual(got["salary"], "$90K–$120K")
+
+    def test_single_and_unformatted_salaries_and_estimated_ignored(self):
+        self.assert_dropped("DevOps Engineer", "pay", salary="$151,000")
+        self.assert_dropped("DevOps Engineer", "pay", salary="$155K")
+        self.assert_dropped(
+            "DevOps Engineer", "pay",
+            desc="The salary range for the role is $155000 - $175000 annually.",
+        )
+        got = self.assert_kept(
+            "IT Support Technician", "Support/IT",
+            desc="The salary range for the role is $66482.07 - $75000 Annually.",
+        )
+        self.assertEqual(got["salary"], "$66K–$75K")
+        got = self.assert_kept(
+            "IT Support Technician", "Support/IT",
+            desc="Adzuna header\n$155,319\nper year - estimated\n?\n"
+                 "The salary range for the role is $66,482.00 - $75,000 Annually.",
+        )
+        self.assertEqual(got["salary"], "$66K–$75K")
+        # Estimated-only pay is treated as unknown, so the lead stays.
+        got = self.assert_kept(
+            "DevOps Engineer", "DevOps/Cloud",
+            desc="DevOps Engineer\n$155,319\nper year - estimated\nFull time role with benefits.",
+        )
+        self.assertFalse(got["salary"])
+
+    def test_retitled_software_role_and_gigs_are_dropped(self):
+        self.assert_dropped(
+            "Search Systems Engineer - Expert", "coding role",
+            desc="Position: Software Engineer — Agentic Search Systems\n"
+                 "Type: Contract\nCompensation: $80–$150 per task",
+        )
+        self.assert_dropped(
+            "Search Systems Engineer - Expert", "pay",
+            desc="Contract role. Compensation: $80–$150 per task. Remote.",
+        )
+        self.assert_dropped(
+            "Hardware Expert - Remote", "irrelevant title",
+            desc="We are seeking experienced Hardware Engineers to contribute to "
+                 "AI training projects focused on complex, real-world engineering challenges.",
+        )
+        self.assert_kept("Field Service Engineer - Brooklyn NY", "Hardware")
+        self.assert_kept("EPM Financial System Administrator", "DevOps/Cloud")
+
+
 
 
 if __name__ == "__main__":
