@@ -186,10 +186,15 @@ class NetworkingTitles(unittest.TestCase):
             ("Network Engineer", "Networking"),
             ("Network Administrator", "Networking"),
             ("Network Technician", "Networking"),
+            ("Network Analyst", "Networking"),
+            ("Jr. Network Specialist", "Networking"),
+            ("Cloud Network Engineer", "Networking"),
+            ("Network Support Engineer", "Networking"),
             ("NOC Technician", "Networking"),
             ("NOC Engineer", "Networking"),
             ("NOC Analyst", "Networking"),
             ("Network Operations Engineer", "Networking"),
+            ("Network Operations Center Analyst", "Networking"),
         ):
             got, why = fj.evaluate(job(title))
             self.assertIsNotNone(got, f"{title} rejected as {why}")
@@ -198,6 +203,12 @@ class NetworkingTitles(unittest.TestCase):
         # FIT bump of 2 plus recency of a same-day posting (2). No years bonus.
         self.assertGreaterEqual(noc["score"], 4)
         self.assertTrue(fj.FIT_RE.search("NOC Technician"))
+        # Network-on-Chip hardware design is not a NOC operations role.
+        got, why = fj.evaluate(job("RTL Design Engineer, Networking / NoC"))
+        self.assertIsNone(got)
+        self.assertEqual(why, "irrelevant title")
+        # A real NOC ops title is still kept.
+        self.assertIsNotNone(fj.evaluate(job("NOC Network Security Engineer"))[0])
 
 
 if __name__ == "__main__":
