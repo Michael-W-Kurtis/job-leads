@@ -60,7 +60,7 @@ JUNIOR_SOLUTIONS_ARCHITECT = (
 RELEVANT = (
     r"windows engineer|devops|dev ops|" + SRE_TITLE +
     r"|cloud|linux|unix|sys ?admin|" + SYSTEMS_TITLE + r"|" + INFRA_TITLE +
-    r"|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network|production engineer|reliability|operations engineer|security|"
+    r"|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network operations center|network|production engineer|reliability|operations engineer|security|"
     + CYBER_TITLE +
     r"|\bsoc\b|threat|incident response|vulnerability|identity|\biam\b|database|\bdba\b|implementation|integration|solutions engineer|onboarding engineer|deployment engineer|project coordinator|program coordinator|project associate|hardware|"
     + DATACENTER_TITLE +
@@ -310,6 +310,11 @@ SOCIAL_CX_RE = re.compile(
     r"social media support",
     re.I,
 )
+# Chip-design "network-on-chip" / "Networking / NoC" is not a NOC ops role.
+NETWORK_ON_CHIP_RE = re.compile(
+    r"network[-\s]on[-\s]chip|networking\s*/\s*noc|\bRTL\b.{0,40}\bnoc\b|\bnoc\b.{0,40}\bRTL\b",
+    re.I,
+)
 COORDINATOR_TITLE_RE = re.compile(
     r"\b(?:project|program)\s+(?:coordinator|associate)s?\b",
     re.I,
@@ -354,6 +359,11 @@ def clinical_title(title):
 
 def social_cx_title(title):
     return bool(title and SOCIAL_CX_RE.search(title))
+
+
+def network_on_chip_title(title):
+    """True for semiconductor Network-on-Chip titles, not NOC operations."""
+    return bool(title and NETWORK_ON_CHIP_RE.search(title))
 
 
 def coordinator_without_tech(title):
@@ -504,10 +514,10 @@ ADZUNA_QUERIES = (
     {"what": "cybersecurity"},
     {"what": "IT support"},
     {"what_or": "cloud reliability helpdesk"},
-    {"what_or": "QA network hardware integration NOC"},
+    {"what_or": "QA hardware integration"},
     {"what": "systems engineer"},
     {"what_or": "IT coordinator technical coordinator"},
-    {"what": "network engineer"},
+    {"what_or": "NOC \"network engineer\" \"network administrator\" \"network technician\" \"network analyst\" \"network specialist\" \"network operations\""},
 )
 
 
@@ -645,13 +655,13 @@ def evaluate(j):
             return None, "irrelevant title"
         if coding_excluded(title, j.get("desc") or ""): return None, "coding role"
         if senior_excluded(title): return None, "senior title"
-        if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title):
+        if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title) or network_on_chip_title(title):
             return None, "irrelevant title"
         lc = loc_class(j["location"])
         if not lc: return None, "location"
     desc = j.get("desc") or ""
     if coding_excluded(title, desc): return None, "coding role"
-    if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title):
+    if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title) or network_on_chip_title(title):
         return None, "irrelevant title"
     if ai_training_gig(title, desc): return None, "irrelevant title"
     over, ylabel = years_req(title, desc)
