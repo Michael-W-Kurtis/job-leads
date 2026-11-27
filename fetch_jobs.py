@@ -191,7 +191,18 @@ def years_req(*texts):
             nxt = [desc.find(ch, m.end()) for ch in ".!?\n"]
             nxt = [i for i in nxt if i != -1]
             sent_end = min(nxt) + 1 if nxt else min(len(desc), m.end() + 80)
-            if PREF_RE.search(desc[sent_start:sent_end]):
+            # Only treat this mention as preferred if "preferred" is near it.
+            # Greenhouse (and similar) list items often have no periods, so the
+            # "sentence" can run from an earlier period through a later
+            # "Preferred Qualifications" heading and hide a required 7+ years ask.
+            pref_start = max(sent_start, m.start() - 120)
+            pref_end = min(sent_end, m.end() + 120)
+            if sent_start > 0 and desc[sent_start - 1] == "\n":
+                prev_nl = desc.rfind("\n", 0, sent_start - 1)
+                prev_line_start = prev_nl + 1 if prev_nl != -1 else 0
+                if sent_start - prev_line_start <= 80:
+                    pref_start = min(pref_start, prev_line_start)
+            if PREF_RE.search(desc[pref_start:pref_end]):
                 continue
             if atmost:
                 cap = high if high is not None else low
@@ -446,7 +457,19 @@ def _get(url, timeout):
         return json.loads(r.read().decode("utf-8", "replace"))
 
 def strip(s):
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html.unescape(html.unescape(s or "")))).strip()
+    """Plain text from ATS HTML. Greenhouse `content` is often &lt;p&gt;-escaped."""
+    s = html.unescape(html.unescape(s or ""))
+    s = re.sub(r"(?is)<script[^>]*>.*?</script>", " ", s)
+    s = re.sub(r"(?is)<style[^>]*>.*?</style>", " ", s)
+    s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
+    s = re.sub(r"</p>", "\n", s, flags=re.I)
+    s = re.sub(r"</h[1-6]>", "\n", s, flags=re.I)
+    s = re.sub(r"<li[^>]*>", "\n- ", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = html.unescape(s)
+    s = re.sub(r"[ \t]+", " ", s)
+    s = re.sub(r"\n\s+", "\n", s)
+    return s.strip()
 
 def gh(tok):
     d = get(f"https://boards-api.greenhouse.io/v1/boards/{tok}/jobs?content=true")

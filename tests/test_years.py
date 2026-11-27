@@ -66,6 +66,39 @@ class YearsReq(unittest.TestCase):
         )
         self.assertEqual(over, 2)
 
+    def test_later_preferred_heading_does_not_hide_required_seven_plus(self):
+        # Flattened ATS text: list items have no periods, so the next "." is
+        # far below a Preferred Qualifications heading (Anthropic Controls Engineer).
+        desc = (
+            "Define network topology, redundancy, and high-availability requirements "
+            "for control nodes and servers. Responsibilities include design work "
+            "Minimum Qualifications Bachelor's degree in Engineering (Electrical, "
+            "Controls, Mechanical, Computer) or equivalent practical experience "
+            "7+ years of experience in control systems design and implementation "
+            "for industrial automation, building automation, or datacenter systems "
+            "Deep familiarity with industrial communication protocols: BACnet, "
+            "Modbus TCP/IP, OPC-UA, MQTT, SNMP, Ethernet-IP Experience with "
+            "instrumentation selection, control panel design, and control system "
+            "integration Working knowledge of network architecture including "
+            "subnets, VLANs, firewall rules, and IP management Strong documentation "
+            "skills and ability to work effectively in cross-functional teams "
+            "Preferred Qualifications 10+ years in datacenter, critical facilities, "
+            "or mission-critical infrastructure environments Experience with liquid "
+            "cooling systems including CDUs. Benefits follow."
+        )
+        over, label = fj.years_req("Data Center Controls Engineer", desc)
+        self.assertEqual(over, 7)
+        self.assertIsNone(label)
+
+    def test_required_low_years_kept_when_preferred_section_is_higher(self):
+        desc = (
+            "Minimum Qualifications 1-2 years of experience in systems administration "
+            "and Linux. Preferred Qualifications 5+ years in datacenter environments."
+        )
+        over, label = fj.years_req("Linux Admin", desc)
+        self.assertIsNone(over)
+        self.assertEqual(label, "asks 1–2 yrs")
+
 
 class FlaggedPostings(unittest.TestCase):
     def test_conexess_cybersecurity_contractor_dropped_from_title(self):
@@ -90,6 +123,35 @@ class FlaggedPostings(unittest.TestCase):
             "Embedded Implementation Consultant", company="Brex",
             source="Greenhouse", salary="$119,000–$182,000",
             desc="This role requires 2-4 years of experience in customer implementations.",
+        ))
+        self.assertIsNone(got)
+        self.assertEqual(why, "experience")
+
+    def test_anthropic_controls_engineer_greenhouse_html_is_experience(self):
+        # boards-api.greenhouse.io returns job content with escaped tags (&lt;p&gt;).
+        raw = (
+            "&lt;h2 class=&quot;heading&quot;&gt;&lt;strong&gt;Minimum Qualifications"
+            "&lt;/strong&gt;&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;&lt;p&gt;Bachelor's degree "
+            "in Engineering (Electrical, Controls, Mechanical, Computer) or equivalent "
+            "practical experience&lt;/p&gt;&lt;/li&gt;&lt;li&gt;&lt;p&gt;7+ years of "
+            "experience in control systems design and implementation for industrial "
+            "automation, building automation, or datacenter systems&lt;/p&gt;&lt;/li&gt;"
+            "&lt;li&gt;&lt;p&gt;Deep familiarity with industrial communication protocols: "
+            "BACnet, Modbus TCP/IP, OPC-UA&lt;/p&gt;&lt;/li&gt;&lt;/ul&gt;"
+            "&lt;h2 class=&quot;heading&quot;&gt;&lt;strong&gt;Preferred Qualifications"
+            "&lt;/strong&gt;&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;&lt;p&gt;10+ years in "
+            "datacenter, critical facilities, or mission-critical infrastructure "
+            "environments&lt;/p&gt;&lt;/li&gt;&lt;/ul&gt;"
+        )
+        desc = fj.strip(raw)
+        self.assertIn("7+ years of experience", desc)
+        self.assertIn("\n", desc)
+        got, why = fj.evaluate(job(
+            "Data Center Controls Engineer",
+            company="Anthropic",
+            location="Remote-Friendly (Travel Required) | San Francisco, CA",
+            source="Greenhouse",
+            desc=desc,
         ))
         self.assertIsNone(got)
         self.assertEqual(why, "experience")
