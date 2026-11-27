@@ -86,7 +86,7 @@ SOFTWARE_TEST_TITLE_RE = re.compile(
 FIT_RE = re.compile(
     r"devops|\bsre\b|site[-\s]+reliability|linux|cloud|sys ?admin|support|security|cyber|"
     r"\b(?:sqa|qa)\b|quality assurance|\btest(?:ing)?\s+engineer\b|\btest(?:er|ing)\b|"
-    r"performance|load\s+test|release\s+engineer|network",
+    r"performance|load\s+test|release\s+engineer|network|\bnoc\b",
     re.I)
 NONTECH_RE = re.compile(r"talent|intern\b|internship|fellow|phd|finance|fp&a|sales|account (executive|director)|marketing|recruit|legal|counsel|attorney|payroll|accountant|policy|communications", re.I)
 ENTRY_RE = re.compile(r"\b(entry|junior|jr\.?|new grad|graduate|early career|associate|apprentice|tier ?1|level ?1|i)\b|university|campus|rotational", re.I)
@@ -113,20 +113,116 @@ NUM = r"(\d{1,2}|" + "|".join(NUMW) + r")"
 YEARS_RE = re.compile(NUM + r"\s*(?:\(\d+\)\s*)?(\+|plus|or more|to\s*" + NUM + r"|[-–]\s*" + NUM + r")?\s*\+?\s*(?:years|yrs|year)", re.I)
 PREF_RE = re.compile(r"preferred|nice to have|is a plus|a bonus|bonus points", re.I)
 
-def years_req(desc):
-    """Return (min required years or None, earliest-mention note)."""
-    req, low = [], []
-    for m in YEARS_RE.finditer(desc):
-        after = desc[m.end():m.end()+90].lower()
-        before = desc[max(0, m.start()-60):m.start()].lower()
-        if "experience" not in after and "experience" not in before: continue
-        if re.search(r"(company|founded|history|old|ago|in business|track record)", after[:40]): continue
-        n = m.group(1).lower(); n = NUMW.get(n, None) if not n.isdigit() else int(n)
-        if n is None or n > 20: continue
-        sent = desc[max(0, m.start()-120):m.end()+120]
-        if n <= 2: low.append(n)
-        elif not PREF_RE.search(sent): req.append(n)
-    return (min(req) if req else None), (min(low) if low else None)
+NUM_TOKEN = r"(?:\d{1,2}|" + "|".join(NUMW) + r")"
+# 2+, at least 2, minimum of 3, 2-4 / 6-9 years Exp, and "2 5 years of experience"
+# (Adzuna sometimes drops the hyphen in the details page).
+YEARS_REQ_RE = re.compile(
+    r"(?:(?P<atmost>up\s+to|at\s+most|no\s+more\s+than|not\s+more\s+than|\bmax(?:imum)?(?:\s+of)?)\s+"
+    r"|(?P<atleast>at\s+least|minimum(?:\s+of)?|\bmin(?:imum)?(?:\s+of)?)\s+)?"
+    r"(?P<low>" + NUM_TOKEN + r")"
+    r"(?:\s*\(\d+\)\s*)?"
+    r"(?:\s*(?P<plus>\+|plus|or\s+more)"
+    r"|\s*(?:to|[-–—/])\s*(?P<high>" + NUM_TOKEN + r")"
+    r"|\s+(?P<high_sp>" + NUM_TOKEN + r")(?=\s+(?:years|yrs|year)\s+(?:of\s+)?(?:experience|\bexp\b)))?"
+    r"\s*(?:\+|plus)?\s*(?:years|yrs|year)"
+    r"(?:\s+(?:of\s+)?(?:experience|\bexp\b))?",
+    re.I,
+)
+YEARS_CONTEXT_RE = re.compile(
+    r"experience|\bexp\b|requir|must have|needed|\bneed\b|seeking|qualif|role needs",
+    re.I,
+)
+AGE_CONTEXT_RE = re.compile(r"company|founded|history|old|ago|in business|track record", re.I)
+
+
+def _year_num(tok):
+    if tok is None:
+        return None
+    tok = tok.lower()
+    return NUMW[tok] if tok in NUMW else (int(tok) if tok.isdigit() else None)
+
+
+def _eligible_years_label(low, high, plus, atmost):
+    if atmost:
+        return f"asks up to {high if high is not None else low} yrs"
+    if plus and high is None:
+        return f"asks {low}+ yrs"
+    if high is not None and high != low:
+        return f"asks {low}–{high} yrs"
+    return f"asks {low} yr" if low == 1 else f"asks {low} yrs"
+
+
+def years_req(*texts):
+    """Scan title and description for required years.
+
+    Returns (over_cap, keep_label). over_cap is set when a required ask
+    exceeds 2 years: 2+, 2-4, 2-5, 6-9 years Exp, minimum of 3, at least
+    three, and similar. 0-2, 1-2, and a plain "2 years" stay eligible.
+    Preferred-only years are ignored.
+    """
+    over, kept = [], []
+    for desc in texts:
+        if not desc:
+            continue
+        for m in YEARS_REQ_RE.finditer(desc):
+            after = desc[m.end():m.end() + 90].lower()
+            before = desc[max(0, m.start() - 80):m.start()].lower()
+            matched = m.group(0).lower()
+            if not (YEARS_CONTEXT_RE.search(matched) or YEARS_CONTEXT_RE.search(after) or YEARS_CONTEXT_RE.search(before)):
+                continue
+            if AGE_CONTEXT_RE.search(after[:40]) and "experience" not in after[:40] and not re.search(r"\bexp\b", after[:40]):
+                continue
+            low = _year_num(m.group("low"))
+            high = _year_num(m.group("high") or m.group("high_sp"))
+            if low is None or low > 20:
+                continue
+            if high is not None and high > 20:
+                continue
+            if high is not None and high < low:
+                high = None
+            plus = bool(m.group("plus"))
+            if re.search(r"\d\s*\+", m.group(0)) and high is None:
+                plus = True
+            atmost = bool(m.group("atmost"))
+            if m.group("atleast"):
+                plus = True
+            bound = max((desc.rfind(ch, 0, m.start()) for ch in ".!?\n"), default=-1)
+            sent_start = bound + 1 if bound >= 0 else max(0, m.start() - 80)
+            nxt = [desc.find(ch, m.end()) for ch in ".!?\n"]
+            nxt = [i for i in nxt if i != -1]
+            sent_end = min(nxt) + 1 if nxt else min(len(desc), m.end() + 80)
+            if PREF_RE.search(desc[sent_start:sent_end]):
+                continue
+            if atmost:
+                cap = high if high is not None else low
+                if cap > 2:
+                    over.append(cap)
+                else:
+                    kept.append((low, cap, False, True))
+                continue
+            if plus and high is None:
+                if low >= 2:
+                    over.append(low)
+                else:
+                    kept.append((low, None, True, False))
+                continue
+            if high is not None:
+                if high > 2:
+                    over.append(high)
+                else:
+                    kept.append((low, high, False, False))
+                continue
+            if low > 2:
+                over.append(low)
+            else:
+                kept.append((low, low, False, False))
+    if over:
+        return min(over), None
+    if not kept:
+        return None, None
+    kept.sort(key=lambda x: (x[0], 1 if x[2] else 0, x[1] or x[0]))
+    low, high, plus, atmost = kept[-1]
+    return None, _eligible_years_label(low, high, plus, atmost)
 
 def parse_pay(text):
     """Return (min,max) annual USD from first $ range in text, or (None,None)."""
@@ -257,7 +353,11 @@ def hn():
 ADZUNA_API = "https://api.adzuna.com/v1/api/jobs/us/search/{page}"
 ADZUNA_RESULTS_PER_PAGE = 50
 ADZUNA_MAX_PAGES = 2
-ADZUNA_MAX_CALLS = 18
+ADZUNA_MAX_CALLS = 20
+ADZUNA_FULLTEXT_MAX = 40
+ADZUNA_FULLTEXT_PAUSE = 0.4
+ADZUNA_DETAILS = "https://www.adzuna.com/details/{id}"
+ADZUNA_CACHE = os.path.join(HERE, ".adzuna-cache")
 ADZUNA_MAX_DAYS_OLD = 30
 ADZUNA_WHERE = "New York, NY"
 ADZUNA_DISTANCE_KM = 50
@@ -268,9 +368,10 @@ ADZUNA_QUERIES = (
     {"what": "cybersecurity"},
     {"what": "IT support"},
     {"what_or": "cloud reliability helpdesk"},
-    {"what_or": "QA network hardware integration"},
+    {"what_or": "QA network hardware integration NOC"},
     {"what": "systems engineer"},
     {"what": "project coordinator"},
+    {"what": "network engineer"},
 )
 
 
@@ -409,8 +510,8 @@ def evaluate(j):
         if senior_excluded(title): return None, "senior title"
         lc = loc_class(j["location"])
         if not lc: return None, "location"
-    yr, low = years_req(j["desc"])
-    if yr is not None and yr > 2: return None, "experience"
+    over, ylabel = years_req(title, j.get("desc") or "")
+    if over is not None: return None, "experience"
     pmin, pmax = (None, None)
     if j["salary"]: pmin, pmax = parse_pay(j["salary"])
     if pmin is None: pmin, pmax = parse_pay(j["desc"])
@@ -421,8 +522,13 @@ def evaluate(j):
     score, notes = 0, []
     if ENTRY_RE.search(title) or re.search(r"new grad|entry[- ]level|early career|recent grad|graduating with", j["desc"], re.I):
         score += 3; notes.append("entry-level / new grad")
-    if low is not None: score += 1; notes.append(f"asks {low}+ yrs")
-    elif yr is None: notes.append("no years req. found")
+    if ylabel:
+        score += 1; notes.append(ylabel)
+    else:
+        notes.append("no years req. found")
+    if j.get("desc_truncated"):
+        score = max(0, score - 1)
+        notes.append("description truncated")
     if FIT_RE.search(title): score += 2
     else: score += 1
     if age is not None:
@@ -607,6 +713,180 @@ def annotate_dead_links(leads, slugs_by_board=None, check_fn=None, workers=8):
             lead["notes"] = (notes + ", " + DEAD_NOTE).lstrip(", ")
     return leads
 
+
+ADZUNA_FULLTEXT_STOP = (
+    "\nStats for this job", "\nSimilar jobs", "\nSalary comparison",
+    "\nReceive similar jobs", "\nPopular searches", "\nCreate alert",
+)
+
+
+def adzuna_numeric_id(job):
+    i = str(job.get("id") or "")
+    return i[3:] if i.startswith("az:") else i
+
+
+def html_to_text(s):
+    s = re.sub(r"(?is)<script[^>]*>.*?</script>", " ", s or "")
+    s = re.sub(r"(?is)<style[^>]*>.*?</style>", " ", s)
+    s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
+    s = re.sub(r"</p>", "\n", s, flags=re.I)
+    s = re.sub(r"<li[^>]*>", "\n- ", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = html.unescape(s)
+    s = re.sub(r"[ \t]+", " ", s)
+    s = re.sub(r"\n\s+", "\n", s)
+    return s.strip()
+
+
+def _div_inner(html_src, class_name):
+    m = re.search(r'<div[^>]*class="[^"]*' + re.escape(class_name) + r'[^"]*"[^>]*>', html_src, re.I)
+    if not m:
+        return None
+    i, depth, j = m.end(), 1, m.end()
+    while j < len(html_src) and depth:
+        nxt_open = re.search(r"<div\b", html_src[j:j + 80000], re.I)
+        nxt_close = re.search(r"</div>", html_src[j:j + 80000], re.I)
+        if not nxt_close:
+            break
+        if nxt_open and nxt_open.start() < nxt_close.start():
+            depth += 1
+            j += nxt_open.end()
+        else:
+            depth -= 1
+            j += nxt_close.end()
+            if depth == 0:
+                return html_src[i:j - len("</div>")]
+    return None
+
+
+def extract_adzuna_details_text(page_html):
+    """Plain text of the Adzuna details posting, excluding similar-job sidebars and estimated pay widgets."""
+    inner = _div_inner(page_html or "", "ui-adp-content")
+    if not inner:
+        return ""
+    text = html_to_text(inner)
+    start = re.search(r"Job Description", text, re.I)
+    if start:
+        text = text[start.start():]
+    cut = len(text)
+    for marker in ADZUNA_FULLTEXT_STOP:
+        i = text.find(marker)
+        if i != -1:
+            cut = min(cut, i)
+    return text[:cut].strip()
+
+
+def _cache_path(job_id):
+    safe = re.sub(r"[^A-Za-z0-9_-]", "_", str(job_id))
+    return os.path.join(ADZUNA_CACHE, safe + ".txt")
+
+
+def _cache_get(job_id):
+    path = _cache_path(job_id)
+    try:
+        if os.path.isfile(path):
+            return open(path, encoding="utf-8").read()
+    except OSError:
+        return None
+    return None
+
+
+def _cache_put(job_id, body):
+    try:
+        os.makedirs(ADZUNA_CACHE, exist_ok=True)
+        open(_cache_path(job_id), "w", encoding="utf-8").write(body)
+    except OSError:
+        pass
+
+
+ADZUNA_HTML_HEADERS = {
+    "User-Agent": LINK_UA,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
+
+def adzuna_get_html(url, timeout=30):
+    """Fetch an Adzuna HTML page. A bare User-Agent is answered 403; Accept-Language is required."""
+    req = urllib.request.Request(url, headers=ADZUNA_HTML_HEADERS)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def fetch_adzuna_fulltext(job, get_text_fn=None, cache=None, sleep_fn=None, use_disk=True):
+    """Return full posting text for an Adzuna job, or None if it cannot be fetched.
+
+    Tries /details/{id} first (no API key, no query string). Never logs URLs.
+    cache is an in-process dict (job id -> text or None). Successful fetches
+    are also stored under .adzuna-cache/ so a job is retrieved at most once.
+    """
+    jid = adzuna_numeric_id(job)
+    if not jid or jid == "None":
+        return None
+    if cache is not None and jid in cache:
+        return cache[jid]
+    if use_disk:
+        hit = _cache_get(jid)
+        if hit:
+            if cache is not None:
+                cache[jid] = hit
+            return hit
+    getter = get_text_fn or adzuna_get_html
+    text = None
+    try:
+        page = getter(ADZUNA_DETAILS.format(id=jid))
+        text = extract_adzuna_details_text(page)
+        if not text:
+            text = None
+    except Exception:
+        text = None
+    if cache is not None:
+        cache[jid] = text
+    if text and use_disk:
+        _cache_put(jid, text)
+    if sleep_fn is not None:
+        sleep_fn()
+    elif get_text_fn is None:
+        time.sleep(ADZUNA_FULLTEXT_PAUSE)
+    return text
+
+
+def enrich_adzuna_jobs(jobs, get_text_fn=None, cache=None, sleep_fn=None, use_disk=True, log=None, limit=None):
+    """Fetch full text for Adzuna jobs that already passed cheap filters.
+
+    Jobs beyond `limit` (default ADZUNA_FULLTEXT_MAX), in lowest-score order,
+    are marked description-truncated without a fetch. Failed fetches are also
+    marked truncated and scored later in evaluate().
+    """
+    log = (lambda *_: None) if log is None else log
+    cap = ADZUNA_FULLTEXT_MAX if limit is None else limit
+    cache = {} if cache is None else cache
+    ranked = sorted(jobs, key=lambda j: -j.get("score", 0))
+    to_fetch, skipped = ranked[:cap], ranked[cap:]
+    for j in skipped:
+        j["desc_truncated"] = True
+    fetched = 0
+    for j in to_fetch:
+        if (j.get("source") or "") != "Adzuna":
+            continue
+        body = fetch_adzuna_fulltext(
+            j, get_text_fn=get_text_fn, cache=cache, sleep_fn=sleep_fn, use_disk=use_disk)
+        if body:
+            fetched += 1
+            desc = (j.get("desc") or "").strip()
+            j["desc"] = (desc + "\n" + body).strip() if desc else body
+            j["desc_truncated"] = False
+            if not j.get("salary"):
+                pmin, pmax = parse_pay(body)
+                if pmin is not None:
+                    j["salary"] = f"${pmin:,}–${pmax:,}"
+        else:
+            j["desc_truncated"] = True
+    log(f"Adzuna full text: {fetched} fetched, {sum(1 for j in jobs if j.get('desc_truncated'))} truncated")
+    return jobs
+
+
+
 def main():
     t0 = time.time()
     tasks = [("Greenhouse", gh, t) for t in dict.fromkeys(GREENHOUSE)] + [("Lever", lv, t) for t in LEVER] + [("Ashby", ash, t) for t in ASHBY]
@@ -643,13 +923,27 @@ def main():
         s["api_calls"] = az["calls"]
         stats["boards_ok"].append("Adzuna")
         stats["postings_scanned"] += len(az["jobs"])
+        cheap = []
         for j in az["jobs"]:
             if excluded_company(j["company"]) or j["company"].strip().lower() in EXCLUDE_COMPANIES:
                 stats["rejected"]["excluded company"] = stats["rejected"].get("excluded company", 0) + 1
                 continue
             r, why = evaluate(j)
-            if not r: stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
-            if r: leads.append(r); s["leads"] += 1
+            if not r:
+                stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
+                continue
+            cheap.append(r)
+        enrich_adzuna_jobs(cheap, log=lambda m: None)
+        s["fulltext_attempts"] = min(len(cheap), ADZUNA_FULLTEXT_MAX)
+        s["fulltext_ok"] = sum(1 for j in cheap if j.get("source") == "Adzuna" and not j.get("desc_truncated"))
+        s["fulltext_truncated"] = sum(1 for j in cheap if j.get("desc_truncated"))
+        for j in cheap:
+            # Re-run filters now that title + full text + real salary are available.
+            r, why = evaluate(j)
+            if not r:
+                stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
+                continue
+            leads.append(r); s["leads"] += 1
     seen_keys, uniq = set(), []
     for l in sorted(leads, key=lambda x: -x["score"]):
         k = (l["company"].lower(), l["title"].lower(), l["location"].lower())

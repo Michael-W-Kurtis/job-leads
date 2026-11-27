@@ -4,3 +4,4 @@ latest.json
 .env
 .channel_id
 history/
+.adzuna-cache/
