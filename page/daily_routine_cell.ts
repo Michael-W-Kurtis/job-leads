@@ -158,14 +158,14 @@ if (isComplete(delivery) && forToday(delivery, today)) {
         "d = json.load(open(p))\n" +
         "s = d.get('stats') or {}\n" +
         "leads = d.get('leads') or []\n" +
-        "json.dump({'run_at': s.get('run_at'), 'leads': len(leads), 'new': sum(1 for x in leads if x.get('new')), 'adzuna': 'Adzuna' in (s.get('sources') or {})}, sys.stdout)\n" +
+        "json.dump({'run_at': s.get('run_at'), 'leads': len(leads), 'new': sum(1 for x in leads if x.get('new')), 'adzuna': 'Adzuna' in (s.get('sources') or {}), 'adzuna_status': ((s.get('sources') or {}).get('Adzuna') or {}).get('status'), 'adzuna_message': ((s.get('sources') or {}).get('Adzuna') or {}).get('message')}, sys.stdout)\n" +
         "PY",
       "summarize latest.json",
     );
     const t = r.stdout.trim();
     if (!t) return null;
     try {
-      return JSON.parse(t) as { run_at?: string; leads?: number; new?: number; adzuna?: boolean };
+      return JSON.parse(t) as { run_at?: string; leads?: number; new?: number; adzuna?: boolean; adzuna_status?: string | null; adzuna_message?: string | null };
     } catch {
       return null;
     }
@@ -173,6 +173,8 @@ if (isComplete(delivery) && forToday(delivery, today)) {
 
   let fetchedThisRun = false;
   let adzunaSkipped = false;
+  // Set when the fetch ran but Adzuna came back "partial" or "failed" (status in latest.json).
+  let adzunaDegraded = "";
   const alreadyFetched = !!(latestSummary && typeof latestSummary.run_at === "string" && latestSummary.run_at.startsWith(today));
 
   if (!alreadyFetched) {
@@ -195,11 +197,11 @@ if (isComplete(delivery) && forToday(delivery, today)) {
       "d = json.load(open(p))\n" +
       "s = d.get('stats') or {}\n" +
       "leads = d.get('leads') or []\n" +
-      "json.dump({'run_at': s.get('run_at'), 'leads': len(leads), 'new': sum(1 for x in leads if x.get('new')), 'adzuna': 'Adzuna' in (s.get('sources') or {})}, sys.stdout)\n" +
+      "json.dump({'run_at': s.get('run_at'), 'leads': len(leads), 'new': sum(1 for x in leads if x.get('new')), 'adzuna': 'Adzuna' in (s.get('sources') or {}), 'adzuna_status': ((s.get('sources') or {}).get('Adzuna') or {}).get('status'), 'adzuna_message': ((s.get('sources') or {}).get('Adzuna') or {}).get('message')}, sys.stdout)\n" +
       "PY",
     "re-read latest.json summary",
   );
-  let summary: { run_at?: string; leads?: number; new?: number; adzuna?: boolean } = {};
+  let summary: { run_at?: string; leads?: number; new?: number; adzuna?: boolean; adzuna_status?: string | null; adzuna_message?: string | null } = {};
   try {
     summary = JSON.parse(summaryR.stdout.trim() || "{}");
   } catch {
@@ -214,7 +216,13 @@ if (isComplete(delivery) && forToday(delivery, today)) {
     rec.runAt = summary.run_at;
     rec.leads = summary.leads ?? 0;
     rec.newLeads = summary.new ?? 0;
-    if (adzunaSkipped || (fetchedThisRun && summary.adzuna === false) || (!fetchedThisRun && alreadyFetched && summary.adzuna === false)) {
+    if (summary.adzuna_status === "partial" || summary.adzuna_status === "failed") {
+      // Same path as missing credentials: not "ok", Mike gets one notice.
+      adzunaSkipped = true;
+      adzunaDegraded = summary.adzuna_message || "Adzuna " + summary.adzuna_status;
+      rec.adzuna = "skipped";
+      rec.adzunaStatus = summary.adzuna_status;
+    } else if (adzunaSkipped || (fetchedThisRun && summary.adzuna === false) || (!fetchedThisRun && alreadyFetched && summary.adzuna === false)) {
       adzunaSkipped = true;
       rec.adzuna = "skipped";
     } else if (summary.adzuna) {
@@ -271,7 +279,9 @@ if (isComplete(delivery) && forToday(delivery, today)) {
     }
   }
 
-  if (adzunaSkipped) {
+  if (adzunaDegraded) {
+    failures.push(redact(adzunaDegraded));
+  } else if (adzunaSkipped) {
     failures.push("Adzuna was skipped (keys file missing or Adzuna did not run)");
   }
 

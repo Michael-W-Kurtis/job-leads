@@ -314,6 +314,54 @@ def source_table(stats: dict, displayed: list[dict]) -> str:
     return "rows={[" + ", ".join(rows) + "]}"
 
 
+ADZUNA_NOTE_START = "{/* adzuna-note:start */}"
+ADZUNA_NOTE_END = "{/* adzuna-note:end */}"
+ADZUNA_NOTE_RE = re.compile(
+    r"[ \t]*" + re.escape(ADZUNA_NOTE_START) + r".*?" + re.escape(ADZUNA_NOTE_END) + r"[ \t]*\n?",
+    re.S,
+)
+
+
+def adzuna_note_text(stats: dict) -> str:
+    """One-line Adzuna problem note for the top of the page, or "" when the run was clean.
+
+    Only partial and failed runs produce a note. A run with no Adzuna keys
+    (skipped) or an older latest.json with no status shows nothing.
+    """
+    info = (stats.get("sources") or {}).get("Adzuna") or {}
+    status = info.get("status")
+    if status not in ("partial", "failed"):
+        return ""
+    msg = str(info.get("message") or "").strip()
+    if not msg:
+        err = info.get("error") or "unknown error"
+        msg = f"Adzuna {status}: {err}"
+    return " ".join(msg.split())[:200]
+
+
+def apply_adzuna_note(src: str, stats: dict) -> str:
+    """Insert, replace, or remove the Adzuna note directly under the opening <Page> tag.
+
+    The note sits above every Section (not in the Sources table). A clean run
+    removes any note left by an earlier run, so the page never shows a stale one.
+    """
+    src = ADZUNA_NOTE_RE.sub("", src)
+    text = adzuna_note_text(stats)
+    if not text:
+        return src
+    m = re.search(r"<Page\b[^\n]*>[ \t]*\n", src)
+    if not m:
+        raise SystemExit("<Page> opening tag not found for Adzuna note")
+    # JSON string literal is a valid JS/JSX expression and needs no HTML escaping.
+    note = (
+        f"      {ADZUNA_NOTE_START}\n"
+        f'      <div style={{{{ border: "1px solid currentColor", borderRadius: 8, padding: "10px 14px", fontWeight: 600 }}}}>'
+        f"{{{json.dumps('⚠ ' + text, ensure_ascii=False)}}}</div>\n"
+        f"      {ADZUNA_NOTE_END}\n"
+    )
+    return src[: m.end()] + note + src[m.end() :]
+
+
 def dropped_text(rej: dict) -> str:
     return (
         f"Dropped this run: {rej.get('senior title', 0):,} senior titles, "
@@ -425,6 +473,8 @@ def build_updated_source(src: str, displayed: list[dict], run_label: str, run_da
     if not m_tbl:
         raise SystemExit("source table not found")
     src2 = src2[: m_tbl.start()] + source_table(stats, displayed) + src2[m_tbl.end() :]
+
+    src2 = apply_adzuna_note(src2, stats)
 
     m_drop = re.search(r"Dropped this run: [^<]+", src2)
     if not m_drop:
