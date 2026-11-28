@@ -155,9 +155,10 @@ def _eligible_years_label(low, high, plus, atmost):
 def years_req(*texts):
     """Scan title and description for required years.
 
-    Returns (over_cap, keep_label). over_cap is set when a required ask
-    exceeds 2 years: 2+, 2-4, 2-5, 6-9 years Exp, minimum of 3, at least
-    three, and similar. 0-2, 1-2, and a plain "2 years" stay eligible.
+    Returns (over_cap, keep_label). over_cap is set when the *minimum*
+    required years is above 2: 3+, 3-5, 6-9 years Exp, minimum of 3, at
+    least three, and a plain "3 years". Asks whose minimum is 2 or less
+    stay eligible, including 2+, 2-4, 2-5, 1-3, 0-2, and a plain "2 years".
     Preferred-only years are ignored.
     """
     over, kept = [], []
@@ -205,21 +206,19 @@ def years_req(*texts):
             if PREF_RE.search(desc[pref_start:pref_end]):
                 continue
             if atmost:
+                # "up to N" is a ceiling, so the implied minimum is 0.
                 cap = high if high is not None else low
-                if cap > 2:
-                    over.append(cap)
-                else:
-                    kept.append((low, cap, False, True))
+                kept.append((low, cap, False, True))
                 continue
             if plus and high is None:
-                if low >= 2:
+                if low > 2:
                     over.append(low)
                 else:
                     kept.append((low, None, True, False))
                 continue
             if high is not None:
-                if high > 2:
-                    over.append(high)
+                if low > 2:
+                    over.append(low)
                 else:
                     kept.append((low, high, False, False))
                 continue
