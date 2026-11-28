@@ -90,44 +90,179 @@ FIT_RE = re.compile(
     re.I)
 NONTECH_RE = re.compile(r"talent|intern\b|internship|fellow|phd|finance|fp&a|sales|account (executive|director)|marketing|recruit|legal|counsel|attorney|payroll|accountant|policy|communications", re.I)
 ENTRY_RE = re.compile(r"\b(entry|junior|jr\.?|new grad|graduate|early career|associate|apprentice|tier ?1|level ?1|i)\b|university|campus|rotational", re.I)
-NYC_RE = re.compile(r"new york|nyc|\bny\b|manhattan|brooklyn|queens", re.I)
+# Tight NYC metro matching. A bare "NY" / "New York" is no longer enough
+# to count a job as metro: upstate and Long Island postings often use that.
 REMOTE_RE = re.compile(r"remote|anywhere|distributed", re.I)
 NONUS_RE = re.compile(r"emea|europe|\buk\b|united kingdom|london|canada|india|latam|apac|brazil|mexico|germany|poland|spain|portugal|ireland|australia|japan|singapore|israel|netherlands|france|argentina|colombia|philippines|hungary|budapest|ontario|toronto|korea|sweden|emirates|dubai|\beea\b|czech|romania|switzerland|zurich|denmark|finland|norway|italy|china|taiwan|vietnam|south africa|nigeria|kenya|new zealand|chile|peru|vancouver|berlin|paris|amsterdam|tokyo|sydney|bangalore", re.I)
 US_RE = re.compile(r"\bus\b|u\.s\.|usa|united states|americas|north america|\bus[- ]", re.I)
 # Worldwide/global remote is not US-only. Used by the nationwide Adzuna remote pass.
 WORLDWIDE_RE = re.compile(r"\b(?:worldwide|world[- ]wide|global|anywhere in the world)\b", re.I)
-# Boroughs and "New York, NY" / "New York, New York". A bare ", NY" on a
-# Suffolk town is not treated as NYC; classify_scope checks Suffolk first.
+
+# Country / workplace words stripped when detecting a bare "New York" / "NYC" label.
+_BARE_NYC_FILLER_RE = re.compile(
+    r"\b(?:remote|hybrid|on-?site|in-?office|distributed|united states|usa|"
+    r"u\.s\.a?|\bus\b|americas|north america)\b",
+    re.I,
+)
+_BARE_NYC_LABELS = frozenset({
+    "new york", "ny", "n y", "nyc", "new york ny", "new york new york",
+    "ny ny", "new york city", "nyc ny", "new york city ny", "ny new york",
+})
+
+# Five boroughs, "New York City" / "NYC", and "New York, NY" / "New York, New York".
+# "New York" as a state suffix after another city is not matched here.
 NYC_CORE_RE = re.compile(
-    r"new york city|\bnyc\b|manhattan|brooklyn|queens|\bbronx\b|staten island|"
+    r"new york city|\bnyc\b|manhattan|brooklyn|\bqueens\b|\bbronx\b|staten island|"
+    r"city of new york|new york county|kings county|queens county|bronx county|"
+    r"richmond county|greater new york|new york metro(?:politan)?|"
+    r"nyc metro(?:politan)?|\btri-?state\b|"
     r"new york,\s*new york|new york,\s*ny\b",
     re.I,
 )
-# Suffolk County places, only with NY / Long Island / Suffolk context so
-# "Huntington, WV" or "Melville, LA" do not match.
-_SUFFOLK_PLACES = (
+LONG_ISLAND_CITY_RE = re.compile(
+    r"long\s+island\s+city|\blic,\s*(?:ny|n\.y\.|queens|new york)\b",
+    re.I,
+)
+
+_NY_CTX = r"(?:,?\s*(?:NY|N\.Y\.|New York|Long Island)\b)"
+_NJ_CTX = r"(?:,?\s*(?:NJ|N\.J\.|New Jersey)\b)"
+
+# "Place, NY" / "Place, New York" — used so an unrecognized NY town is Upstate,
+# not metro. "New York, NY" is handled earlier as metro.
+NY_SUFFIX_RE = re.compile(
+    r"[A-Za-z][A-Za-z0-9.'’\s-]*?,\s*(?:NY|N\.Y\.|New York)\b",
+    re.I,
+)
+
+
+def _place_alt(places):
+    parts = sorted({p.lower() for p in places}, key=len, reverse=True)
+    return "|".join(re.escape(p) for p in parts)
+
+
+def _places_re(places, ctx, extra=None):
+    body = r"(?:\b(?:" + _place_alt(places) + r")\b)" + ctx
+    if extra:
+        return re.compile(extra + "|" + body, re.I)
+    return re.compile(body, re.I)
+
+
+# Long Island: Nassau and Suffolk counties, not Long Island City (Queens).
+_LONG_ISLAND_PLACES = (
+    # Suffolk
     "amityville", "babylon", "bay shore", "bellport", "bohemia", "brentwood",
     "bridgehampton", "brookhaven", "centereach", "central islip", "commack",
     "copiague", "coram", "deer park", "dix hills", "east hampton", "east islip",
     "farmingville", "hauppauge", "holbrook", "hampton bays", "huntington",
-    "islip", "kings park", "lake grove", "lindenhurst", "mastic", "medford",
-    "melville", "middle island", "montauk", "north babylon", "northport",
-    "oakdale", "patchogue", "port jefferson", "riverhead", "rocky point",
-    "ronkonkoma", "sag harbor", "sayville", "selden", "setauket",
+    "islandia", "islip", "kings park", "lake grove", "lindenhurst", "mastic",
+    "medford", "melville", "middle island", "montauk", "north babylon",
+    "northport", "oakdale", "patchogue", "port jefferson", "riverhead",
+    "rocky point", "ronkonkoma", "sag harbor", "sayville", "selden", "setauket",
     "shelter island", "shirley", "smithtown", "southampton", "southold",
     "stony brook", "wading river", "west babylon", "west islip", "westhampton",
     "wyandanch", "yaphank",
+    # Nassau
+    "atlantic beach", "baldwin", "bellmore", "bethpage", "carle place",
+    "east meadow", "elmont", "farmingdale", "floral park", "franklin square",
+    "freeport", "garden city", "glen cove", "great neck", "hempstead",
+    "hicksville", "jericho", "lake success", "lawrence", "levittown",
+    "long beach", "lynbrook", "manhasset", "massapequa", "merrick", "mineola",
+    "new hyde park", "oceanside", "old westbury", "oyster bay", "plainview",
+    "port washington", "rockville centre", "rockville center", "roslyn",
+    "syosset", "uniondale", "valley stream", "wantagh", "westbury", "woodbury",
 )
-_NY_CTX = r"(?:,?\s*(?:NY|N\.Y\.|New York|Long Island)\b)"
-SUFFOLK_RE = re.compile(
-    r"suffolk\s+county|\bsuffolk[\s,]+(?:ny|n\.y\.|new york)\b|"
-    + r"(?:\b(?:" + "|".join(re.escape(t) for t in _SUFFOLK_PLACES) + r")\b)" + _NY_CTX,
+LONG_ISLAND_RE = _places_re(
+    _LONG_ISLAND_PLACES,
+    _NY_CTX,
+    extra=(
+        r"\blong island\b(?!\s+city)|nassau\s+county|"
+        r"\bnassau[\s,]+(?:ny|n\.y\.|new york)\b|"
+        r"suffolk\s+county|\bsuffolk[\s,]+(?:ny|n\.y\.|new york)\b"
+    ),
+)
+
+# Westchester and Rockland are NYC metro, not upstate.
+_WESTCHESTER_PLACES = (
+    "armonk", "bedford", "briarcliff", "briarcliff manor", "bronxville",
+    "chappaqua", "cortlandt", "croton", "croton-on-hudson", "croton on hudson",
+    "dobbs ferry", "eastchester", "elmsford", "greenburgh", "harrison",
+    "hartsdale", "hastings-on-hudson", "hastings on hudson", "hawthorne",
+    "irvington", "larchmont", "mamaroneck", "mount kisco", "mount vernon",
+    "new rochelle", "ossining", "peekskill", "pelham", "pleasantville",
+    "port chester", "purchase", "rye", "rye brook", "scarsdale",
+    "sleepy hollow", "tarrytown", "thornwood", "tuckahoe", "valhalla",
+    "white plains", "yonkers", "yorktown", "yorktown heights",
+)
+WESTCHESTER_RE = _places_re(
+    _WESTCHESTER_PLACES,
+    _NY_CTX,
+    extra=r"westchester(?:\s+county)?",
+)
+_ROCKLAND_PLACES = (
+    "airmont", "haverstraw", "monsey", "nanuet", "new city", "nyack",
+    "orangetown", "pearl river", "pomona", "ramapo", "spring valley",
+    "stony point", "suffern", "west nyack",
+)
+ROCKLAND_RE = _places_re(
+    _ROCKLAND_PLACES,
+    _NY_CTX,
+    extra=r"rockland(?:\s+county)?",
+)
+
+# Nearby NJ in the actual metro area (Hudson, Bergen, Essex, plus Elizabeth).
+# Other NJ is tagged Regional, not metro. Jersey City and Hoboken may appear
+# without an NJ suffix; Newark is too ambiguous and needs NJ context.
+_NEARBY_NJ_STANDALONE = ("jersey city", "hoboken")
+_NEARBY_NJ_PLACES = (
+    "bayonne", "belleville", "bloomfield", "carlstadt", "cliffside park",
+    "east orange", "east rutherford", "edgewater", "elmwood park",
+    "englewood", "englewood cliffs", "essex", "fair lawn", "fort lee",
+    "garfield", "glen ridge", "guttenberg", "hackensack", "harrison",
+    "hasbrouck heights", "hoboken", "irvington", "jersey city", "kearny",
+    "leonia", "livingston", "lodi", "lyndhurst", "maplewood", "millburn",
+    "montclair", "newark", "north arlington", "north bergen", "nutley",
+    "orange", "palisades park", "paramus", "ridgefield", "ridgefield park",
+    "ridgewood", "rutherford", "saddle brook", "secaucus", "short hills",
+    "south orange", "teaneck", "union city", "weehawken", "west new york",
+    "west orange", "elizabeth",
+)
+NEARBY_NJ_RE = re.compile(
+    r"\b(?:" + _place_alt(_NEARBY_NJ_STANDALONE) + r")\b|"
+    r"hudson\s+county|bergen\s+county|essex\s+county|"
+    r"(?:\b(?:" + _place_alt(_NEARBY_NJ_PLACES) + r")\b)" + _NJ_CTX,
     re.I,
 )
 NJ_RE = re.compile(r",\s*NJ\b|\bNew Jersey\b|\bN\.J\.\b|\bNJ\b", re.I)
-# Suffolk County NY and New Jersey skip the years cap. Remote stays on the
-# 2-year rule (a choice that can be changed later).
-SCOPES_SKIP_EXPERIENCE = frozenset({"Suffolk", "New Jersey"})
+
+# Named upstate / mid-Hudson / western / capital-region places. Poughkeepsie
+# and Kingston are treated as upstate, not metro, per the metro definition.
+_UPSTATE_PLACES = (
+    "albany", "amsterdam", "auburn", "binghamton", "buffalo", "canandaigua",
+    "colonie", "cooperstown", "corning", "cortland", "elmira", "endicott",
+    "geneva", "glens falls", "hudson", "ithaca", "jamestown", "johnson city",
+    "kingston", "latham", "lockport", "middletown", "new paltz", "newburgh",
+    "niagara", "niagara falls", "ogdensburg", "olean", "oneonta", "oswego",
+    "plattsburgh", "poughkeepsie", "queensbury", "rensselaer", "rochester",
+    "rome", "saratoga", "saratoga springs", "schenectady", "syracuse",
+    "tonawanda", "troy", "utica", "vestal", "watertown", "watervliet",
+)
+UPSTATE_RE = _places_re(
+    _UPSTATE_PLACES,
+    _NY_CTX,
+    extra=(
+        r"\bupstate\b|western new york|\bwny\b|central new york|\bcny\b|"
+        r"capital\s+(?:district|region)|finger lakes|southern tier|"
+        r"north country|mohawk valley"
+    ),
+)
+
+# The current NYC page (and Telegram, which reads latest.json "leads") only
+# includes metro and Remote. Regional and Upstate are classified and kept
+# for later pages, but they are not shown on this page.
+NYC_PAGE_SCOPES = frozenset({"NYC", "Remote"})
+# Long Island and farther NJ skip the years cap. Nearby NJ is metro, so it
+# uses the 2-year rule. Upstate and Remote also use the 2-year rule.
+SCOPES_SKIP_EXPERIENCE = frozenset({"Regional"})
 
 CATS = [("Security", r"security|" + CYBER_TITLE + r"|\bsoc\b|threat|incident|vulnerab|identity|\biam\b"),
         ("Networking", r"network|\bnoc\b"),
@@ -729,25 +864,61 @@ def fetch_adzuna(get_fn=None, log=None, sleep_fn=None):
     return {"status": "ok", "jobs": jobs, "calls": calls}
 
 
+def is_bare_nyc_label(loc):
+    """True when the location is just a New York / NYC label, with no other place.
+
+    Adzuna and HN often use "New York", "New York, NY", or "New York, United
+    States" for the city. Remote/US filler words are ignored. A different
+    city plus a NY state suffix ("Albany, New York") is not bare.
+    """
+    loc = loc or ""
+    if not re.search(r"\b(?:new york|nyc|ny|n\.y\.)\b", loc, re.I):
+        return False
+    cleaned = _BARE_NYC_FILLER_RE.sub(" ", loc)
+    cleaned = re.sub(r"[^A-Za-z]+", " ", cleaned).strip().lower()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned in _BARE_NYC_LABELS
+
+
 def classify_scope(loc):
     """Return a region scope from location text, or None if it should be dropped.
 
-    Values: NYC, Suffolk, New Jersey, Remote. No new fetch is implied; this
-    only classifies a location string already on a posting. When NYC and
-    another region both appear, NYC wins so the stricter 2-year cap applies.
-    Suffolk is recognized before a bare ", NY" can be treated as NYC.
+    Values: NYC, Regional, Upstate, Remote. No new fetch is implied; this
+    only classifies a location string already on a posting.
+
+    NYC is the actual metro: the five boroughs (including Long Island City),
+    a bare New York/NYC label, nearby NJ (Hudson, Bergen, Essex and similar
+    towns), and Westchester/Rockland. Long Island (Nassau and Suffolk) is
+    Regional. Named upstate places and any other "City, NY" suffix are
+    Upstate, so a bare ", NY" is no longer treated as metro. Other NJ
+    (outside the nearby metro towns) is Regional. When NYC and another
+    region both appear, NYC wins so the stricter 2-year cap applies.
     Remote (including US-remote with no other region) keeps the 2-year rule.
     """
     loc = loc or ""
-    suffolk = bool(SUFFOLK_RE.search(loc))
-    nj = bool(NJ_RE.search(loc))
-    nyc = bool(NYC_CORE_RE.search(loc) or (NYC_RE.search(loc) and not suffolk))
+    lic = bool(LONG_ISLAND_CITY_RE.search(loc))
+    nyc = bool(
+        NYC_CORE_RE.search(loc)
+        or lic
+        or is_bare_nyc_label(loc)
+        or WESTCHESTER_RE.search(loc)
+        or ROCKLAND_RE.search(loc)
+        or NEARBY_NJ_RE.search(loc)
+    )
+    long_island = bool(LONG_ISLAND_RE.search(loc)) and not lic
+    upstate_named = bool(UPSTATE_RE.search(loc))
+    other_nj = bool(NJ_RE.search(loc)) and not bool(NEARBY_NJ_RE.search(loc))
     if nyc:
         return "NYC"
-    if suffolk:
-        return "Suffolk"
-    if nj:
-        return "New Jersey"
+    if long_island:
+        return "Regional"
+    if upstate_named or NY_SUFFIX_RE.search(loc):
+        return "Upstate"
+    if other_nj:
+        return "Regional"
+    # Remaining "New York" / "NYC" / "NY" is the city (e.g. "Seattle or New York").
+    if re.search(r"(?:new york city|\bnyc\b|new york|\bn\.y\.|\bny\b)", loc, re.I):
+        return "NYC"
     if REMOTE_RE.search(loc):
         if US_RE.search(loc) or not NONUS_RE.search(loc):
             return "Remote"
@@ -755,8 +926,32 @@ def classify_scope(loc):
 
 
 def loc_class(loc):
-    """Page/location bucket: NYC, Suffolk, New Jersey, or Remote; else None."""
+    """Page/location bucket: NYC, Regional, Upstate, or Remote; else None."""
     return classify_scope(loc)
+
+
+def on_nyc_page(lc):
+    """True if this loc_class belongs on the current NYC page."""
+    return lc in NYC_PAGE_SCOPES
+
+
+def split_leads_for_pages(leads):
+    """Split evaluated leads into NYC-page, regional, and upstate lists.
+
+    The current NYC page and Telegram only use the NYC-page list (metro +
+    Remote). Regional and Upstate are kept for later pages and are not
+    marked seen.
+    """
+    nyc_page, regional, upstate = [], [], []
+    for lead in leads:
+        lc = lead.get("loc_class")
+        if lc in NYC_PAGE_SCOPES:
+            nyc_page.append(lead)
+        elif lc == "Regional":
+            regional.append(lead)
+        elif lc == "Upstate":
+            upstate.append(lead)
+    return nyc_page, regional, upstate
 
 
 def is_us_remote(*texts):
@@ -799,8 +994,9 @@ def evaluate(j):
         return None, "irrelevant title"
     if ai_training_gig(title, desc): return None, "irrelevant title"
     over, ylabel = years_req(title, desc)
-    # Suffolk County NY and New Jersey skip the years cap. NYC and Remote
-    # (a deliberate choice) still drop when the minimum required years is above 2.
+    # Regional (Long Island and farther NJ) skips the years cap. NYC metro
+    # (including nearby NJ and Westchester), Upstate, and Remote still drop
+    # when the minimum required years is above 2.
     if over is not None and lc not in SCOPES_SKIP_EXPERIENCE:
         return None, "experience"
     if unpaid(title, desc): return None, "pay"
@@ -1198,7 +1394,7 @@ def main():
     with ThreadPoolExecutor(16) as ex: results = list(ex.map(run, tasks))
     # HN Who-is-hiring disabled: free-text posts were mostly coding roles and too noisy to filter.
     stats = {"sources": {}, "rejected": {}, "boards_ok": [], "boards_failed": 0, "postings_scanned": 0}
-    leads = []
+    leads, other = [], []
     for src, tok, jobs in results:
         s = stats["sources"].setdefault(src, {"boards_ok": 0, "postings": 0, "leads": 0})
         if jobs is None: stats["boards_failed"] += 1; continue
@@ -1209,7 +1405,10 @@ def main():
                 stats["rejected"]["excluded company"] = stats["rejected"].get("excluded company", 0) + 1; continue
             r, why = evaluate(j)
             if not r: stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
-            if r: leads.append(r); s["leads"] += 1
+            elif on_nyc_page(r["loc_class"]):
+                leads.append(r); s["leads"] += 1
+            else:
+                other.append(r)
     az = fetch_adzuna()
     s = stats["sources"].setdefault("Adzuna", {"boards_ok": 0, "postings": 0, "leads": 0, "api_calls": az.get("calls", 0)})
     if az["status"] == "skipped":
@@ -1233,7 +1432,12 @@ def main():
             if not r:
                 stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
                 continue
-            cheap.append(r)
+            # Reserve full-text fetches for NYC-page leads so Long Island /
+            # upstate hits from the 50 km search do not use up the cap.
+            if on_nyc_page(r["loc_class"]):
+                cheap.append(r)
+            else:
+                other.append(r)
         enrich_adzuna_jobs(cheap, log=lambda m: None)
         s["fulltext_attempts"] = min(len(cheap), ADZUNA_FULLTEXT_MAX)
         s["fulltext_ok"] = sum(1 for j in cheap if j.get("source") == "Adzuna" and not j.get("desc_truncated"))
@@ -1245,10 +1449,11 @@ def main():
                 stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
                 continue
             leads.append(r); s["leads"] += 1
-    seen_keys, uniq = set(), []
-    for l in sorted(leads, key=lambda x: -x["score"]):
+    seen_keys, all_kept = set(), []
+    for l in sorted(leads + other, key=lambda x: -x["score"]):
         k = (l["company"].lower(), l["title"].lower(), l["location"].lower())
-        if k not in seen_keys: seen_keys.add(k); uniq.append(l)
+        if k not in seen_keys: seen_keys.add(k); all_kept.append(l)
+    uniq, regional, upstate = split_leads_for_pages(all_kept)
     slugs_by_board = apply_hosted_career_urls(uniq)
     annotate_dead_links(uniq, slugs_by_board=slugs_by_board)
     seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
@@ -1258,14 +1463,24 @@ def main():
         l["new"] = l["id"] not in seen
         seen.setdefault(l["id"], today)
         l.pop("desc", None)
-    uniq.sort(key=lambda x: (-x["score"], x["posted"] or ""), reverse=False)
-    uniq.sort(key=lambda x: (x["score"], x["posted"] or ""), reverse=True)
+    # Regional/Upstate are not marked seen, so they can still show as new
+    # when Pages 2 and 3 are built.
+    for l in regional + upstate:
+        l.pop("desc", None)
+    def _rank(rows):
+        rows.sort(key=lambda x: (-x["score"], x["posted"] or ""), reverse=False)
+        rows.sort(key=lambda x: (x["score"], x["posted"] or ""), reverse=True)
+    _rank(uniq)
+    _rank(regional)
+    _rank(upstate)
     json.dump(seen, open(STATE, "w"))
     stats.update(run_at=datetime.now().isoformat(timespec="minutes"), seconds=round(time.time() - t0, 1),
-                 leads=len(uniq), new=sum(l["new"] for l in uniq), first_run=first_run)
-    json.dump({"stats": stats, "leads": uniq}, open(OUT, "w"), indent=1)
+                 leads=len(uniq), new=sum(l["new"] for l in uniq), first_run=first_run,
+                 regional_leads=len(regional), upstate_leads=len(upstate))
+    payload = {"stats": stats, "leads": uniq, "regional_leads": regional, "upstate_leads": upstate}
+    json.dump(payload, open(OUT, "w"), indent=1)
     hist = os.path.join(HERE, "history"); os.makedirs(hist, exist_ok=True)
-    json.dump({"stats": stats, "leads": uniq}, open(os.path.join(hist, today + ".json"), "w"))
+    json.dump(payload, open(os.path.join(hist, today + ".json"), "w"))
     for f in sorted(os.listdir(hist))[:-30]: os.remove(os.path.join(hist, f))  # keep last 30 runs/days
     print(json.dumps({k: v for k, v in stats.items() if k != "boards_ok"}, indent=1))
 
