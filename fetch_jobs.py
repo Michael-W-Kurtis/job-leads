@@ -1057,6 +1057,92 @@ def split_leads_for_pages(leads):
     return nyc_page, regional, upstate
 
 
+def nyc_office_rank(loc):
+    """Lower is better: a bare NYC label, then a borough, then other metro."""
+    loc = loc or ""
+    if is_bare_nyc_label(loc):
+        return 0
+    if LONG_ISLAND_CITY_RE.search(loc) or NYC_CORE_RE.search(loc):
+        return 1
+    return 2
+
+
+def _twin_key(lead):
+    return (
+        (lead.get("company") or "").strip().lower(),
+        (lead.get("title") or "").strip().lower(),
+        lead.get("loc_class") or "",
+    )
+
+
+def _pick_twin_keeper(items):
+    """Pick (index, lead) with the highest score, then the most exact NYC office."""
+    def key(item):
+        i, lead = item
+        score = lead.get("score")
+        if score is None:
+            score = 0
+        return (-score, nyc_office_rank(lead.get("location") or ""), i)
+    return min(items, key=key)
+
+
+def collapse_nyc_page_twins(leads):
+    """Merge NYC-page leads that share company, title, and loc_class.
+
+    Adzuna often lists the same requisition once per office, each with its
+    own id and location string. After loc_class is assigned, those metro
+    (or same-scope remote) twins become one row. The keeper is the highest
+    score, then the most exact NYC office (bare New York / a borough over
+    nearby NJ or Westchester). Other offices are appended to notes as
+    "also …". Regional and upstate lists should not be passed in, and
+    leads with different loc_class values (NYC vs Remote vs Regional) are
+    not merged.
+    """
+    groups = {}
+    for i, lead in enumerate(leads):
+        groups.setdefault(_twin_key(lead), []).append((i, lead))
+    skip = set()
+    replacements = {}
+    for items in groups.values():
+        if len(items) < 2:
+            continue
+        keeper_i, keeper = _pick_twin_keeper(items)
+        merged = dict(keeper)
+        keeper_loc = (keeper.get("location") or "").strip()
+        ids = [keeper["id"]]
+        offices = []
+        for i, lead in items:
+            if i == keeper_i:
+                continue
+            ids.append(lead["id"])
+            loc = (lead.get("location") or "").strip()
+            if loc and loc != keeper_loc and loc not in offices:
+                offices.append(loc)
+            skip.add(i)
+        merged["twin_ids"] = ids
+        if offices:
+            extra = "also " + "; ".join(offices)
+            notes = (merged.get("notes") or "").strip()
+            merged["notes"] = f"{notes}, {extra}" if notes else extra
+        replacements[keeper_i] = merged
+    return [replacements.get(i, lead) for i, lead in enumerate(leads) if i not in skip]
+
+
+def apply_seen_flags(leads, seen, today):
+    """Set each lead's new flag and record ids in seen.
+
+    Collapsed twins share a flag: if any twin id was already seen, the
+    merged row is not new. Every twin id is recorded so a later run still
+    treats the group as seen.
+    """
+    for lead in leads:
+        ids = lead.get("twin_ids") or [lead["id"]]
+        lead["new"] = not any(i in seen for i in ids)
+        for i in ids:
+            seen.setdefault(i, today)
+    return leads
+
+
 def is_us_remote(*texts):
     """True if the texts describe a US-only remote role, not worldwide.
 
@@ -1566,14 +1652,14 @@ def main():
         k = (l["company"].lower(), l["title"].lower(), l["location"].lower())
         if k not in seen_keys: seen_keys.add(k); all_kept.append(l)
     uniq, regional, upstate = split_leads_for_pages(all_kept)
+    uniq = collapse_nyc_page_twins(uniq)
     slugs_by_board = apply_hosted_career_urls(uniq)
     annotate_dead_links(uniq, slugs_by_board=slugs_by_board)
     seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
     first_run = not seen
     today = datetime.now().strftime("%Y-%m-%d")
+    apply_seen_flags(uniq, seen, today)
     for l in uniq:
-        l["new"] = l["id"] not in seen
-        seen.setdefault(l["id"], today)
         l.pop("desc", None)
     # Regional/Upstate are not marked seen, so they can still show as new
     # when Pages 2 and 3 are built.
