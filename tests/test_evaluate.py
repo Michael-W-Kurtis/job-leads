@@ -282,10 +282,12 @@ class TitleCoverage(unittest.TestCase):
             "QA Engineer", "experience",
             desc="We need at least three years of experience in testing.",
         )
-        self.assert_dropped(
-            "Test Engineer", "experience",
+        kept, why = fj.evaluate(job(
+            "Test Engineer",
             desc="2+ years of experience is enough. 5+ years of experience preferred.",
-        )
+        ))
+        self.assertIsNotNone(kept, why)
+        self.assertIn("asks 2+ yrs", kept["notes"])
         kept, why = fj.evaluate(job(
             "Release Engineer",
             desc="4 years of experience preferred, not required.",

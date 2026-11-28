@@ -60,7 +60,7 @@ JUNIOR_SOLUTIONS_ARCHITECT = (
 RELEVANT = (
     r"windows engineer|devops|dev ops|" + SRE_TITLE +
     r"|cloud|linux|unix|sys ?admin|" + SYSTEMS_TITLE + r"|" + INFRA_TITLE +
-    r"|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network|production engineer|reliability|operations engineer|security|"
+    r"|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network operations center|network|production engineer|reliability|operations engineer|security|"
     + CYBER_TITLE +
     r"|\bsoc\b|threat|incident response|vulnerability|identity|\biam\b|database|\bdba\b|implementation|integration|solutions engineer|onboarding engineer|deployment engineer|project coordinator|program coordinator|project associate|hardware|"
     + DATACENTER_TITLE +
@@ -155,9 +155,10 @@ def _eligible_years_label(low, high, plus, atmost):
 def years_req(*texts):
     """Scan title and description for required years.
 
-    Returns (over_cap, keep_label). over_cap is set when a required ask
-    exceeds 2 years: 2+, 2-4, 2-5, 6-9 years Exp, minimum of 3, at least
-    three, and similar. 0-2, 1-2, and a plain "2 years" stay eligible.
+    Returns (over_cap, keep_label). over_cap is set when the *minimum*
+    required years is above 2: 3+, 3-5, 6-9 years Exp, minimum of 3, at
+    least three, and a plain "3 years". Asks whose minimum is 2 or less
+    stay eligible, including 2+, 2-4, 2-5, 1-3, 0-2, and a plain "2 years".
     Preferred-only years are ignored.
     """
     over, kept = [], []
@@ -191,24 +192,33 @@ def years_req(*texts):
             nxt = [desc.find(ch, m.end()) for ch in ".!?\n"]
             nxt = [i for i in nxt if i != -1]
             sent_end = min(nxt) + 1 if nxt else min(len(desc), m.end() + 80)
-            if PREF_RE.search(desc[sent_start:sent_end]):
+            # Only treat this mention as preferred if "preferred" is near it.
+            # Greenhouse (and similar) list items often have no periods, so the
+            # "sentence" can run from an earlier period through a later
+            # "Preferred Qualifications" heading and hide a required 7+ years ask.
+            pref_start = max(sent_start, m.start() - 120)
+            pref_end = min(sent_end, m.end() + 120)
+            if sent_start > 0 and desc[sent_start - 1] == "\n":
+                prev_nl = desc.rfind("\n", 0, sent_start - 1)
+                prev_line_start = prev_nl + 1 if prev_nl != -1 else 0
+                if sent_start - prev_line_start <= 80:
+                    pref_start = min(pref_start, prev_line_start)
+            if PREF_RE.search(desc[pref_start:pref_end]):
                 continue
             if atmost:
+                # "up to N" is a ceiling, so the implied minimum is 0.
                 cap = high if high is not None else low
-                if cap > 2:
-                    over.append(cap)
-                else:
-                    kept.append((low, cap, False, True))
+                kept.append((low, cap, False, True))
                 continue
             if plus and high is None:
-                if low >= 2:
+                if low > 2:
                     over.append(low)
                 else:
                     kept.append((low, None, True, False))
                 continue
             if high is not None:
-                if high > 2:
-                    over.append(high)
+                if low > 2:
+                    over.append(low)
                 else:
                     kept.append((low, high, False, False))
                 continue
@@ -310,6 +320,11 @@ SOCIAL_CX_RE = re.compile(
     r"social media support",
     re.I,
 )
+# Chip-design "network-on-chip" / "Networking / NoC" is not a NOC ops role.
+NETWORK_ON_CHIP_RE = re.compile(
+    r"network[-\s]on[-\s]chip|networking\s*/\s*noc|\bRTL\b.{0,40}\bnoc\b|\bnoc\b.{0,40}\bRTL\b",
+    re.I,
+)
 COORDINATOR_TITLE_RE = re.compile(
     r"\b(?:project|program)\s+(?:coordinator|associate)s?\b",
     re.I,
@@ -354,6 +369,11 @@ def clinical_title(title):
 
 def social_cx_title(title):
     return bool(title and SOCIAL_CX_RE.search(title))
+
+
+def network_on_chip_title(title):
+    """True for semiconductor Network-on-Chip titles, not NOC operations."""
+    return bool(title and NETWORK_ON_CHIP_RE.search(title))
 
 
 def coordinator_without_tech(title):
@@ -436,7 +456,19 @@ def _get(url, timeout):
         return json.loads(r.read().decode("utf-8", "replace"))
 
 def strip(s):
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html.unescape(html.unescape(s or "")))).strip()
+    """Plain text from ATS HTML. Greenhouse `content` is often &lt;p&gt;-escaped."""
+    s = html.unescape(html.unescape(s or ""))
+    s = re.sub(r"(?is)<script[^>]*>.*?</script>", " ", s)
+    s = re.sub(r"(?is)<style[^>]*>.*?</style>", " ", s)
+    s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
+    s = re.sub(r"</p>", "\n", s, flags=re.I)
+    s = re.sub(r"</h[1-6]>", "\n", s, flags=re.I)
+    s = re.sub(r"<li[^>]*>", "\n- ", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = html.unescape(s)
+    s = re.sub(r"[ \t]+", " ", s)
+    s = re.sub(r"\n\s+", "\n", s)
+    return s.strip()
 
 def gh(tok):
     d = get(f"https://boards-api.greenhouse.io/v1/boards/{tok}/jobs?content=true")
@@ -504,10 +536,10 @@ ADZUNA_QUERIES = (
     {"what": "cybersecurity"},
     {"what": "IT support"},
     {"what_or": "cloud reliability helpdesk"},
-    {"what_or": "QA network hardware integration NOC"},
+    {"what_or": "QA hardware integration"},
     {"what": "systems engineer"},
     {"what_or": "IT coordinator technical coordinator"},
-    {"what": "network engineer"},
+    {"what_or": "NOC \"network engineer\" \"network administrator\" \"network technician\" \"network analyst\" \"network specialist\" \"network operations\""},
 )
 
 
@@ -645,13 +677,13 @@ def evaluate(j):
             return None, "irrelevant title"
         if coding_excluded(title, j.get("desc") or ""): return None, "coding role"
         if senior_excluded(title): return None, "senior title"
-        if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title):
+        if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title) or network_on_chip_title(title):
             return None, "irrelevant title"
         lc = loc_class(j["location"])
         if not lc: return None, "location"
     desc = j.get("desc") or ""
     if coding_excluded(title, desc): return None, "coding role"
-    if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title):
+    if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title) or network_on_chip_title(title):
         return None, "irrelevant title"
     if ai_training_gig(title, desc): return None, "irrelevant title"
     over, ylabel = years_req(title, desc)
