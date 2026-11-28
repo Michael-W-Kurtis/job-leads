@@ -694,6 +694,10 @@ ADZUNA_MAX_PAGES = 2
 # Cap 28 leaves a little headroom; a typical run is 24 search calls.
 ADZUNA_MAX_CALLS = 28
 ADZUNA_REMOTE_MAX_PAGES = 1
+# One retry on HTTP 429 only: wait ADZUNA_RETRY_WAIT seconds (env override), or the
+# Retry-After header when it is at most ADZUNA_RETRY_MAX_WAIT (longer: do not retry).
+ADZUNA_RETRY_WAIT = 5.0
+ADZUNA_RETRY_MAX_WAIT = 30.0
 ADZUNA_FULLTEXT_MAX = 40
 ADZUNA_FULLTEXT_PAUSE = 0.4
 ADZUNA_DETAILS = "https://www.adzuna.com/details/{id}"
@@ -793,42 +797,145 @@ def adzuna_search_url(page, app_id, app_key, query, remote=False):
     return ADZUNA_API.format(page=page) + "?" + urllib.parse.urlencode(params)
 
 
-def fetch_adzuna(get_fn=None, log=None, sleep_fn=None):
-    """Fetch and normalize Adzuna listings.
+def adzuna_planned_calls():
+    """Most search calls a full run can make: local pages plus the remote pass, under the cap."""
+    n = len(ADZUNA_QUERIES)
+    return min(ADZUNA_MAX_CALLS, n * ADZUNA_MAX_PAGES + n * ADZUNA_REMOTE_MAX_PAGES)
 
-    If ADZUNA_APP_ID or ADZUNA_APP_KEY is unset, log a line and return
-    {"status": "skipped", "jobs": [], "calls": 0}. Never logs credentials or request URLs.
+
+def adzuna_get(url, timeout=30):
+    """One Adzuna API request with no built-in retries.
+
+    The shared get() retries every HTTP error (including 401 and 429) three
+    times, which hides failures and burns rate-limited quota. fetch_adzuna
+    does its own single retry on HTTP 429 only.
+    """
+    return _get(url, timeout)
+
+
+def adzuna_retry_wait(err):
+    """Seconds to wait before the one 429 retry, or None to skip the retry.
+
+    Default wait is ADZUNA_RETRY_WAIT (env, seconds, default 5). A small
+    Retry-After header (up to ADZUNA_RETRY_MAX_WAIT) is honored instead; a
+    larger one means the limit will not clear soon, so no retry is made.
+    """
+    try:
+        default = max(0.0, float(os.environ.get("ADZUNA_RETRY_WAIT", ADZUNA_RETRY_WAIT)))
+    except ValueError:
+        default = ADZUNA_RETRY_WAIT
+    hdrs = getattr(err, "headers", None)
+    raw = hdrs.get("Retry-After") if hdrs is not None and hasattr(hdrs, "get") else None
+    if raw:
+        try:
+            ra = float(str(raw).strip())
+        except ValueError:
+            return default
+        if ra > ADZUNA_RETRY_MAX_WAIT:
+            return None
+        return max(ra, 0.0)
+    return default
+
+
+def adzuna_error_code(exc):
+    """Short, secret-free label for a failed request: 'HTTP 429' or the exception type."""
+    code = getattr(exc, "code", None)
+    return f"HTTP {code}" if code else type(exc).__name__
+
+
+def adzuna_message(status, error, calls_ok, planned):
+    """One-line human note for the page and Telegram. Empty when status is ok or skipped."""
+    if status == "failed":
+        what = "rate-limited (HTTP 429)" if error == "HTTP 429" else (error or "unknown error")
+        return f"Adzuna failed: {what} on first call"
+    if status == "partial":
+        what = "rate-limited" if error == "HTTP 429" else (error or "unknown error")
+        return f"Adzuna partial: {what} after {calls_ok} of {planned} calls"
+    return ""
+
+
+def adzuna_result(status, jobs, calls_attempted, calls_ok, retries=0, error=None):
+    planned = adzuna_planned_calls()
+    out = {
+        "status": status,
+        "jobs": jobs,
+        "calls": calls_ok,
+        "calls_attempted": calls_attempted,
+        "calls_ok": calls_ok,
+        "calls_planned": planned,
+        "retries": retries,
+    }
+    if error:
+        out["error"] = error
+        out["message"] = adzuna_message(status, error, calls_ok, planned)
+    return out
+
+
+def fetch_adzuna(get_fn=None, log=None, sleep_fn=None, retry_sleep_fn=None):
+    """Fetch and normalize Adzuna listings and report how the run went.
+
+    status is one of:
+      skipped  credentials unset (no calls made)
+      ok       every call that was attempted succeeded
+      partial  at least one call succeeded, then a call failed; jobs so far are kept
+      failed   the first call failed; no jobs
+    On any failure the run stops (no more calls) and "error" holds a short code
+    such as "HTTP 429" or an exception type, "calls_ok" / "calls_attempted" count
+    search calls, and "message" is the one-line note shown on the page. A single
+    HTTP 429 is retried once after a short wait. Never raises on HTTP trouble and
+    never logs credentials or request URLs.
     """
     log = print if log is None else log
     app_id, app_key = adzuna_credentials()
     if not app_id or not app_key:
         log("Adzuna skipped: ADZUNA_APP_ID or ADZUNA_APP_KEY is unset")
         return {"status": "skipped", "jobs": [], "calls": 0}
-    getter = get_fn or get
+    getter = get_fn or adzuna_get
     pause = sleep_fn if sleep_fn is not None else (lambda: time.sleep(0.15))
-    jobs, seen, calls, err = [], set(), 0, None
+    wait = retry_sleep_fn if retry_sleep_fn is not None else time.sleep
+    jobs, seen = [], set()
+    calls_ok = calls_attempted = retries = 0
+    err = None
+
+    def request(url):
+        nonlocal retries
+        try:
+            return getter(url)
+        except Exception as e:
+            if getattr(e, "code", None) != 429:
+                raise
+            delay = adzuna_retry_wait(e)
+            if delay is None:
+                raise
+            log(f"Adzuna rate-limited (HTTP 429); retrying once after {delay:g}s")
+            retries += 1
+            wait(delay)
+            return getter(url)
 
     def run_queries(queries, max_pages, remote):
-        nonlocal jobs, seen, calls, err
+        nonlocal calls_ok, calls_attempted, err
         for query in queries:
             exhausted = False
             for page in range(1, max_pages + 1):
-                if calls >= ADZUNA_MAX_CALLS:
+                if calls_attempted >= ADZUNA_MAX_CALLS:
                     exhausted = True
                     break
+                calls_attempted += 1
                 try:
-                    data = getter(adzuna_search_url(page, app_id, app_key, query, remote=remote)) or {}
+                    data = request(adzuna_search_url(page, app_id, app_key, query, remote=remote)) or {}
+                    results = data.get("results") or []
+                    page_jobs = []
+                    for raw in results:
+                        job = adzuna_job(raw)
+                        if job["id"] == "az:None" or not job["title"]:
+                            continue
+                        page_jobs.append(job)
                 except Exception as e:
-                    code = getattr(e, "code", None)
-                    err = f"HTTP {code}" if code else type(e).__name__
+                    err = adzuna_error_code(e)
                     log(f"Adzuna request failed: {err}")
-                    return err
-                calls += 1
-                results = data.get("results") or []
-                for raw in results:
-                    job = adzuna_job(raw)
-                    if job["id"] == "az:None" or not job["title"]:
-                        continue
+                    return False
+                calls_ok += 1
+                for job in page_jobs:
                     if job["id"] in seen:
                         continue
                     if remote and not is_us_remote(job.get("location") or "", job.get("title") or "", job.get("desc") or ""):
@@ -841,27 +948,23 @@ def fetch_adzuna(get_fn=None, log=None, sleep_fn=None):
                 if total is not None and page * ADZUNA_RESULTS_PER_PAGE >= int(total):
                     break
                 pause()
-            if calls >= ADZUNA_MAX_CALLS:
+            if calls_attempted >= ADZUNA_MAX_CALLS:
                 break
             if not exhausted:
                 pause()
-        return None
+        return True
 
     # Local NYC-area queries first, then a nationwide remote pass. Remote
     # hits are kept only when they classify as US remote, and are deduped
-    # against the local results by job id.
-    err = run_queries(ADZUNA_QUERIES, ADZUNA_MAX_PAGES, remote=False)
-    if err and not jobs:
-        return {"status": "failed", "jobs": [], "calls": calls, "error": err}
-    if err and jobs:
-        return {"status": "ok", "jobs": jobs, "calls": calls, "error": err}
-    if calls < ADZUNA_MAX_CALLS:
-        err = run_queries(ADZUNA_QUERIES, ADZUNA_REMOTE_MAX_PAGES, remote=True)
-        if err and not jobs:
-            return {"status": "failed", "jobs": [], "calls": calls, "error": err}
-        if err and jobs:
-            return {"status": "ok", "jobs": jobs, "calls": calls, "error": err}
-    return {"status": "ok", "jobs": jobs, "calls": calls}
+    # against the local results by job id. The first failed call in either
+    # pass ends the run.
+    clean = run_queries(ADZUNA_QUERIES, ADZUNA_MAX_PAGES, remote=False)
+    if clean and calls_attempted < ADZUNA_MAX_CALLS:
+        clean = run_queries(ADZUNA_QUERIES, ADZUNA_REMOTE_MAX_PAGES, remote=True)
+    if clean:
+        return adzuna_result("ok", jobs, calls_attempted, calls_ok, retries)
+    status = "partial" if calls_ok > 0 else "failed"
+    return adzuna_result(status, jobs, calls_attempted, calls_ok, retries, error=err)
 
 
 def is_bare_nyc_label(loc):
@@ -952,6 +1055,92 @@ def split_leads_for_pages(leads):
         elif lc == "Upstate":
             upstate.append(lead)
     return nyc_page, regional, upstate
+
+
+def nyc_office_rank(loc):
+    """Lower is better: a bare NYC label, then a borough, then other metro."""
+    loc = loc or ""
+    if is_bare_nyc_label(loc):
+        return 0
+    if LONG_ISLAND_CITY_RE.search(loc) or NYC_CORE_RE.search(loc):
+        return 1
+    return 2
+
+
+def _twin_key(lead):
+    return (
+        (lead.get("company") or "").strip().lower(),
+        (lead.get("title") or "").strip().lower(),
+        lead.get("loc_class") or "",
+    )
+
+
+def _pick_twin_keeper(items):
+    """Pick (index, lead) with the highest score, then the most exact NYC office."""
+    def key(item):
+        i, lead = item
+        score = lead.get("score")
+        if score is None:
+            score = 0
+        return (-score, nyc_office_rank(lead.get("location") or ""), i)
+    return min(items, key=key)
+
+
+def collapse_nyc_page_twins(leads):
+    """Merge NYC-page leads that share company, title, and loc_class.
+
+    Adzuna often lists the same requisition once per office, each with its
+    own id and location string. After loc_class is assigned, those metro
+    (or same-scope remote) twins become one row. The keeper is the highest
+    score, then the most exact NYC office (bare New York / a borough over
+    nearby NJ or Westchester). Other offices are appended to notes as
+    "also …". Regional and upstate lists should not be passed in, and
+    leads with different loc_class values (NYC vs Remote vs Regional) are
+    not merged.
+    """
+    groups = {}
+    for i, lead in enumerate(leads):
+        groups.setdefault(_twin_key(lead), []).append((i, lead))
+    skip = set()
+    replacements = {}
+    for items in groups.values():
+        if len(items) < 2:
+            continue
+        keeper_i, keeper = _pick_twin_keeper(items)
+        merged = dict(keeper)
+        keeper_loc = (keeper.get("location") or "").strip()
+        ids = [keeper["id"]]
+        offices = []
+        for i, lead in items:
+            if i == keeper_i:
+                continue
+            ids.append(lead["id"])
+            loc = (lead.get("location") or "").strip()
+            if loc and loc != keeper_loc and loc not in offices:
+                offices.append(loc)
+            skip.add(i)
+        merged["twin_ids"] = ids
+        if offices:
+            extra = "also " + "; ".join(offices)
+            notes = (merged.get("notes") or "").strip()
+            merged["notes"] = f"{notes}, {extra}" if notes else extra
+        replacements[keeper_i] = merged
+    return [replacements.get(i, lead) for i, lead in enumerate(leads) if i not in skip]
+
+
+def apply_seen_flags(leads, seen, today):
+    """Set each lead's new flag and record ids in seen.
+
+    Collapsed twins share a flag: if any twin id was already seen, the
+    merged row is not new. Every twin id is recorded so a later run still
+    treats the group as seen.
+    """
+    for lead in leads:
+        ids = lead.get("twin_ids") or [lead["id"]]
+        lead["new"] = not any(i in seen for i in ids)
+        for i in ids:
+            seen.setdefault(i, today)
+    return leads
 
 
 def is_us_remote(*texts):
@@ -1409,15 +1598,24 @@ def main():
                 leads.append(r); s["leads"] += 1
             else:
                 other.append(r)
-    az = fetch_adzuna()
-    s = stats["sources"].setdefault("Adzuna", {"boards_ok": 0, "postings": 0, "leads": 0, "api_calls": az.get("calls", 0)})
+    try:
+        az = fetch_adzuna()
+    except Exception as e:  # never let Adzuna take down the ATS results
+        code = adzuna_error_code(e)
+        print(f"Adzuna request failed: {code}")
+        az = adzuna_result("failed", [], 0, 0, error=code)
+    s = stats["sources"]["Adzuna"] = {"boards_ok": 0, "postings": 0, "leads": 0, "api_calls": az.get("calls", 0), "status": az["status"]}
     if az["status"] == "skipped":
         s["skipped"] = "credentials unset"
-    elif az["status"] == "failed":
-        stats["boards_failed"] += 1
+    else:
+        s.update(calls_attempted=az["calls_attempted"], calls_ok=az["calls_ok"], calls_planned=az["calls_planned"], retries=az["retries"])
         if az.get("error"):
             s["error"] = az["error"]
-    else:
+            s["error_code"] = az["error"]
+            s["message"] = az["message"]
+    if az["status"] == "failed":
+        stats["boards_failed"] += 1
+    elif az["status"] in ("ok", "partial"):
         s["boards_ok"] = 1
         s["postings"] = len(az["jobs"])
         s["api_calls"] = az["calls"]
@@ -1454,14 +1652,14 @@ def main():
         k = (l["company"].lower(), l["title"].lower(), l["location"].lower())
         if k not in seen_keys: seen_keys.add(k); all_kept.append(l)
     uniq, regional, upstate = split_leads_for_pages(all_kept)
+    uniq = collapse_nyc_page_twins(uniq)
     slugs_by_board = apply_hosted_career_urls(uniq)
     annotate_dead_links(uniq, slugs_by_board=slugs_by_board)
     seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
     first_run = not seen
     today = datetime.now().strftime("%Y-%m-%d")
+    apply_seen_flags(uniq, seen, today)
     for l in uniq:
-        l["new"] = l["id"] not in seen
-        seen.setdefault(l["id"], today)
         l.pop("desc", None)
     # Regional/Upstate are not marked seen, so they can still show as new
     # when Pages 2 and 3 are built.

@@ -15,6 +15,13 @@ d = json.load(open(os.path.join(here, "latest.json")))
 leads = sorted(d["leads"], key=lambda l: -l.get("score", 0))
 sel = leads[:a.top] if a.top else [l for l in leads if l.get("new")]
 e = html.escape
+def adzuna_line(stats):
+    """One short warning line when Adzuna was partial or failed, else ''. Only partial/failed count."""
+    info = ((stats or {}).get("sources") or {}).get("Adzuna") or {}
+    st = info.get("status")
+    if st not in ("partial", "failed"): return ""
+    msg = " ".join(str(info.get("message") or f"Adzuna {st}: {info.get('error') or 'unknown error'}").split())[:160]
+    return "\u26a0\ufe0f " + e(msg)
 def send(text):
     data = urllib.parse.urlencode({"chat_id": chat, "text": text, "parse_mode": "HTML",
                                    "disable_web_page_preview": "true"}).encode()
@@ -28,6 +35,8 @@ if not sel:
     print("no new leads; nothing sent"); sys.exit(0)
 head = a.header or f"<b>{len(sel)} new job lead{'s' if len(sel)!=1 else ''} today</b>"
 if a.page: head += f'\nFull list: <a href="{e(a.page)}">NYC Job Leads</a>'
+warn = adzuna_line(d.get("stats"))
+if warn: head += "\n" + warn
 items = []
 for l in sel:
     bits = [f'<a href="{e(l["url"])}">{e(l["title"].strip())}</a>', f'<b>{e(l["company"])}</b>']
