@@ -109,12 +109,16 @@ class CredentialsAndFetch(unittest.TestCase):
             # Dummy test credentials only — never assert live secret values.
             self.assertEqual(qs.get("app_id"), ["test-id"])
             self.assertEqual(qs.get("app_key"), ["test-key"])
-            self.assertEqual(qs.get("where"), [fj.ADZUNA_WHERE])
             self.assertEqual(qs.get("results_per_page"), [str(fj.ADZUNA_RESULTS_PER_PAGE)])
             self.assertEqual(qs.get("max_days_old"), [str(fj.ADZUNA_MAX_DAYS_OLD)])
-            self.assertEqual(qs.get("distance"), [str(fj.ADZUNA_DISTANCE_KM)])
             self.assertEqual(qs.get("category"), ["it-jobs"])
-            self.assertTrue(parsed.path.endswith("/search/1"))
+            self.assertTrue(parsed.path.endswith("/jobs/us/search/1"))
+            if "where" in qs:
+                self.assertEqual(qs.get("where"), [fj.ADZUNA_WHERE])
+                self.assertEqual(qs.get("distance"), [str(fj.ADZUNA_DISTANCE_KM)])
+            else:
+                self.assertNotIn("distance", qs)
+                self.assertEqual(qs.get("what_and"), ["remote"])
             return {
                 "count": 2,
                 "results": [
@@ -128,10 +132,20 @@ class CredentialsAndFetch(unittest.TestCase):
             out = fj.fetch_adzuna(get_fn=getter, log=lambda *_: None, sleep_fn=lambda: None)
 
         self.assertEqual(out["status"], "ok")
-        self.assertEqual(out["calls"], len(fj.ADZUNA_QUERIES))
+        # Local queries (8, 1 page each here) then a nationwide remote pass (8 more).
+        self.assertEqual(out["calls"], 2 * len(fj.ADZUNA_QUERIES))
         self.assertEqual(out["calls"], len(urls))
         self.assertLessEqual(out["calls"], fj.ADZUNA_MAX_CALLS)
-        self.assertLess(out["calls"], 25)
+        local_urls = [u for u in urls if "where=" in u]
+        remote_urls = [u for u in urls if "where=" not in u]
+        self.assertEqual(len(local_urls), len(fj.ADZUNA_QUERIES))
+        self.assertEqual(len(remote_urls), len(fj.ADZUNA_QUERIES))
+        for u in local_urls:
+            qs = parse_qs(urlparse(u).query)
+            self.assertEqual(qs.get("where"), [fj.ADZUNA_WHERE])
+            self.assertEqual(qs.get("distance"), [str(fj.ADZUNA_DISTANCE_KM)])
+            self.assertEqual(qs.get("category"), ["it-jobs"])
+        # These sample hits are NYC on-site, so the remote pass adds no extra jobs.
         ids = [j["id"] for j in out["jobs"]]
         self.assertEqual(ids.count("az:129698749"), 1)
         self.assertIn("az:555", ids)
@@ -167,6 +181,91 @@ class CredentialsAndFetch(unittest.TestCase):
         qs = parse_qs(parsed.query)
         self.assertEqual(qs["what"], ["devops"])
         self.assertEqual(qs["app_id"], ["test-id"])
+
+
+class RemotePass(unittest.TestCase):
+    def test_remote_search_url_omits_where_and_distance_and_sets_what_and(self):
+        local = fj.adzuna_search_url(1, "test-id", "test-key", {"what": "devops"}, remote=False)
+        remote = fj.adzuna_search_url(1, "test-id", "test-key", {"what": "devops"}, remote=True)
+        local_qs = parse_qs(urlparse(local).query)
+        remote_qs = parse_qs(urlparse(remote).query)
+        self.assertEqual(urlparse(local).path, "/v1/api/jobs/us/search/1")
+        self.assertEqual(urlparse(remote).path, "/v1/api/jobs/us/search/1")
+        self.assertEqual(local_qs.get("where"), [fj.ADZUNA_WHERE])
+        self.assertEqual(local_qs.get("distance"), [str(fj.ADZUNA_DISTANCE_KM)])
+        self.assertNotIn("what_and", local_qs)
+        self.assertNotIn("where", remote_qs)
+        self.assertNotIn("distance", remote_qs)
+        self.assertEqual(remote_qs.get("what_and"), ["remote"])
+        self.assertEqual(remote_qs.get("what"), ["devops"])
+        self.assertEqual(remote_qs.get("category"), ["it-jobs"])
+        self.assertEqual(local_qs.get("category"), ["it-jobs"])
+
+    def test_remote_pass_keeps_us_remote_drops_others_and_dedupes_local(self):
+        urls = []
+
+        def loc(display, *area):
+            return {"display_name": display, "area": list(area)}
+
+        local_hit = sample(id="local-1", title="Linux Systems Administrator")
+        # Same id returned on the remote pass must be deduped, not double-counted.
+        local_again = sample(id="local-1", title="Linux Systems Administrator", location=loc("Remote, United States", "US"))
+        us_remote = sample(
+            id="us-remote-1",
+            title="Remote Linux Systems Administrator",
+            location=loc("Remote, United States", "US"),
+            description="US-only remote. 1 year of experience required.",
+        )
+        onsite_nationwide = sample(
+            id="onsite-tx",
+            title="Linux Systems Administrator",
+            location=loc("Austin, TX", "US", "Texas", "Austin"),
+            description="On-site in Austin. 1 year of experience required.",
+        )
+        uk_remote = sample(
+            id="uk-remote",
+            title="Remote Linux Systems Administrator",
+            location=loc("Remote, London, UK", "UK", "London"),
+            description="Remote in the United Kingdom. 1 year of experience required.",
+        )
+        worldwide = sample(
+            id="worldwide-remote",
+            title="Remote Linux Systems Administrator",
+            location=loc("Remote, Global", "World"),
+            description="Worldwide remote. 1 year of experience required.",
+        )
+
+        def getter(url):
+            urls.append(url)
+            qs = parse_qs(urlparse(url).query)
+            if "where" in qs:
+                return {"count": 1, "results": [local_hit]}
+            return {
+                "count": 5,
+                "results": [local_again, us_remote, onsite_nationwide, uk_remote, worldwide],
+            }
+
+        with mock.patch.dict(os.environ, {"ADZUNA_APP_ID": "test-id", "ADZUNA_APP_KEY": "test-key"}):
+            out = fj.fetch_adzuna(get_fn=getter, log=lambda *_: None, sleep_fn=lambda: None)
+
+        self.assertEqual(out["status"], "ok")
+        local_urls = [u for u in urls if "where=" in u]
+        remote_urls = [u for u in urls if "where=" not in u]
+        self.assertTrue(local_urls and remote_urls)
+        self.assertTrue(all("distance=" in u for u in local_urls))
+        self.assertTrue(all("distance=" not in u and "where=" not in u for u in remote_urls))
+        self.assertTrue(all("what_and=remote" in u for u in remote_urls))
+        ids = [j["id"] for j in out["jobs"]]
+        self.assertEqual(ids.count("az:local-1"), 1)
+        self.assertIn("az:us-remote-1", ids)
+        self.assertNotIn("az:onsite-tx", ids)
+        self.assertNotIn("az:uk-remote", ids)
+        self.assertNotIn("az:worldwide-remote", ids)
+        # Local queries still used New York, NY + 50km and were issued first.
+        first_qs = parse_qs(urlparse(urls[0]).query)
+        self.assertEqual(first_qs.get("where"), [fj.ADZUNA_WHERE])
+        self.assertEqual(first_qs.get("distance"), [str(fj.ADZUNA_DISTANCE_KM)])
+        self.assertEqual(len(local_urls), len(fj.ADZUNA_QUERIES))
 
 
 if __name__ == "__main__":

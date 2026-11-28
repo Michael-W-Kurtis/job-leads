@@ -94,6 +94,40 @@ NYC_RE = re.compile(r"new york|nyc|\bny\b|manhattan|brooklyn|queens", re.I)
 REMOTE_RE = re.compile(r"remote|anywhere|distributed", re.I)
 NONUS_RE = re.compile(r"emea|europe|\buk\b|united kingdom|london|canada|india|latam|apac|brazil|mexico|germany|poland|spain|portugal|ireland|australia|japan|singapore|israel|netherlands|france|argentina|colombia|philippines|hungary|budapest|ontario|toronto|korea|sweden|emirates|dubai|\beea\b|czech|romania|switzerland|zurich|denmark|finland|norway|italy|china|taiwan|vietnam|south africa|nigeria|kenya|new zealand|chile|peru|vancouver|berlin|paris|amsterdam|tokyo|sydney|bangalore", re.I)
 US_RE = re.compile(r"\bus\b|u\.s\.|usa|united states|americas|north america|\bus[- ]", re.I)
+# Worldwide/global remote is not US-only. Used by the nationwide Adzuna remote pass.
+WORLDWIDE_RE = re.compile(r"\b(?:worldwide|world[- ]wide|global|anywhere in the world)\b", re.I)
+# Boroughs and "New York, NY" / "New York, New York". A bare ", NY" on a
+# Suffolk town is not treated as NYC; classify_scope checks Suffolk first.
+NYC_CORE_RE = re.compile(
+    r"new york city|\bnyc\b|manhattan|brooklyn|queens|\bbronx\b|staten island|"
+    r"new york,\s*new york|new york,\s*ny\b",
+    re.I,
+)
+# Suffolk County places, only with NY / Long Island / Suffolk context so
+# "Huntington, WV" or "Melville, LA" do not match.
+_SUFFOLK_PLACES = (
+    "amityville", "babylon", "bay shore", "bellport", "bohemia", "brentwood",
+    "bridgehampton", "brookhaven", "centereach", "central islip", "commack",
+    "copiague", "coram", "deer park", "dix hills", "east hampton", "east islip",
+    "farmingville", "hauppauge", "holbrook", "hampton bays", "huntington",
+    "islip", "kings park", "lake grove", "lindenhurst", "mastic", "medford",
+    "melville", "middle island", "montauk", "north babylon", "northport",
+    "oakdale", "patchogue", "port jefferson", "riverhead", "rocky point",
+    "ronkonkoma", "sag harbor", "sayville", "selden", "setauket",
+    "shelter island", "shirley", "smithtown", "southampton", "southold",
+    "stony brook", "wading river", "west babylon", "west islip", "westhampton",
+    "wyandanch", "yaphank",
+)
+_NY_CTX = r"(?:,?\s*(?:NY|N\.Y\.|New York|Long Island)\b)"
+SUFFOLK_RE = re.compile(
+    r"suffolk\s+county|\bsuffolk[\s,]+(?:ny|n\.y\.|new york)\b|"
+    + r"(?:\b(?:" + "|".join(re.escape(t) for t in _SUFFOLK_PLACES) + r")\b)" + _NY_CTX,
+    re.I,
+)
+NJ_RE = re.compile(r",\s*NJ\b|\bNew Jersey\b|\bN\.J\.\b|\bNJ\b", re.I)
+# Suffolk County NY and New Jersey skip the years cap. Remote stays on the
+# 2-year rule (a choice that can be changed later).
+SCOPES_SKIP_EXPERIENCE = frozenset({"Suffolk", "New Jersey"})
 
 CATS = [("Security", r"security|" + CYBER_TITLE + r"|\bsoc\b|threat|incident|vulnerab|identity|\biam\b"),
         ("Networking", r"network|\bnoc\b"),
@@ -516,11 +550,15 @@ def hn():
 
 
 # Optional Adzuna source. Credentials come from ADZUNA_APP_ID and ADZUNA_APP_KEY.
-# Free-tier call volume is small, so a run is capped well under 25 requests.
+# Free-tier call volume is limited. Local + nationwide remote search is capped at 28.
 ADZUNA_API = "https://api.adzuna.com/v1/api/jobs/us/search/{page}"
 ADZUNA_RESULTS_PER_PAGE = 50
 ADZUNA_MAX_PAGES = 2
-ADZUNA_MAX_CALLS = 20
+# Local NYC queries use up to 2 pages (8 queries, typically 16 calls). The
+# nationwide remote pass uses the same 8 queries for 1 page each (8 calls).
+# Cap 28 leaves a little headroom; a typical run is 24 search calls.
+ADZUNA_MAX_CALLS = 28
+ADZUNA_REMOTE_MAX_PAGES = 1
 ADZUNA_FULLTEXT_MAX = 40
 ADZUNA_FULLTEXT_PAUSE = 0.4
 ADZUNA_DETAILS = "https://www.adzuna.com/details/{id}"
@@ -588,19 +626,35 @@ def adzuna_job(raw):
     )
 
 
-def adzuna_search_url(page, app_id, app_key, query):
+def adzuna_search_url(page, app_id, app_key, query, remote=False):
+    """Build a US-endpoint search URL. Local queries use New York, NY + 50km.
+
+    Remote queries omit where and distance (nationwide on jobs/us) and add
+    what_and=remote so every hit must mention remote, in addition to the
+    usual what / what_or terms. category=it-jobs is always set.
+    """
     params = {
         "app_id": app_id,
         "app_key": app_key,
         "results_per_page": ADZUNA_RESULTS_PER_PAGE,
-        "where": ADZUNA_WHERE,
-        "distance": ADZUNA_DISTANCE_KM,
         "max_days_old": ADZUNA_MAX_DAYS_OLD,
         "sort_by": "date",
         "category": "it-jobs",
         "content-type": "application/json",
     }
+    if not remote:
+        params["where"] = ADZUNA_WHERE
+        params["distance"] = ADZUNA_DISTANCE_KM
     params.update(query)
+    if remote:
+        params.pop("where", None)
+        params.pop("distance", None)
+        and_terms = (params.get("what_and") or "").strip()
+        if and_terms:
+            if not re.search(r"\bremote\b", and_terms, re.I):
+                params["what_and"] = and_terms + " remote"
+        else:
+            params["what_and"] = "remote"
     return ADZUNA_API.format(page=page) + "?" + urllib.parse.urlencode(params)
 
 
@@ -618,49 +672,107 @@ def fetch_adzuna(get_fn=None, log=None, sleep_fn=None):
     getter = get_fn or get
     pause = sleep_fn if sleep_fn is not None else (lambda: time.sleep(0.15))
     jobs, seen, calls, err = [], set(), 0, None
-    for query in ADZUNA_QUERIES:
-        exhausted = False
-        for page in range(1, ADZUNA_MAX_PAGES + 1):
+
+    def run_queries(queries, max_pages, remote):
+        nonlocal jobs, seen, calls, err
+        for query in queries:
+            exhausted = False
+            for page in range(1, max_pages + 1):
+                if calls >= ADZUNA_MAX_CALLS:
+                    exhausted = True
+                    break
+                try:
+                    data = getter(adzuna_search_url(page, app_id, app_key, query, remote=remote)) or {}
+                except Exception as e:
+                    code = getattr(e, "code", None)
+                    err = f"HTTP {code}" if code else type(e).__name__
+                    log(f"Adzuna request failed: {err}")
+                    return err
+                calls += 1
+                results = data.get("results") or []
+                for raw in results:
+                    job = adzuna_job(raw)
+                    if job["id"] == "az:None" or not job["title"]:
+                        continue
+                    if job["id"] in seen:
+                        continue
+                    if remote and not is_us_remote(job.get("location") or "", job.get("title") or "", job.get("desc") or ""):
+                        continue
+                    seen.add(job["id"])
+                    jobs.append(job)
+                total = data.get("count")
+                if len(results) < ADZUNA_RESULTS_PER_PAGE:
+                    break
+                if total is not None and page * ADZUNA_RESULTS_PER_PAGE >= int(total):
+                    break
+                pause()
             if calls >= ADZUNA_MAX_CALLS:
-                exhausted = True
                 break
-            try:
-                data = getter(adzuna_search_url(page, app_id, app_key, query)) or {}
-            except Exception as e:
-                code = getattr(e, "code", None)
-                err = f"HTTP {code}" if code else type(e).__name__
-                log(f"Adzuna request failed: {err}")
-                if jobs:
-                    return {"status": "ok", "jobs": jobs, "calls": calls, "error": err}
-                return {"status": "failed", "jobs": [], "calls": calls, "error": err}
-            calls += 1
-            results = data.get("results") or []
-            for raw in results:
-                job = adzuna_job(raw)
-                if job["id"] == "az:None" or not job["title"]:
-                    continue
-                if job["id"] in seen:
-                    continue
-                seen.add(job["id"])
-                jobs.append(job)
-            total = data.get("count")
-            if len(results) < ADZUNA_RESULTS_PER_PAGE:
-                break
-            if total is not None and page * ADZUNA_RESULTS_PER_PAGE >= int(total):
-                break
-            pause()
-        if calls >= ADZUNA_MAX_CALLS:
-            break
-        if not exhausted:
-            pause()
+            if not exhausted:
+                pause()
+        return None
+
+    # Local NYC-area queries first, then a nationwide remote pass. Remote
+    # hits are kept only when they classify as US remote, and are deduped
+    # against the local results by job id.
+    err = run_queries(ADZUNA_QUERIES, ADZUNA_MAX_PAGES, remote=False)
+    if err and not jobs:
+        return {"status": "failed", "jobs": [], "calls": calls, "error": err}
+    if err and jobs:
+        return {"status": "ok", "jobs": jobs, "calls": calls, "error": err}
+    if calls < ADZUNA_MAX_CALLS:
+        err = run_queries(ADZUNA_QUERIES, ADZUNA_REMOTE_MAX_PAGES, remote=True)
+        if err and not jobs:
+            return {"status": "failed", "jobs": [], "calls": calls, "error": err}
+        if err and jobs:
+            return {"status": "ok", "jobs": jobs, "calls": calls, "error": err}
     return {"status": "ok", "jobs": jobs, "calls": calls}
 
 
-def loc_class(loc):
-    if NYC_RE.search(loc): return "NYC"
+def classify_scope(loc):
+    """Return a region scope from location text, or None if it should be dropped.
+
+    Values: NYC, Suffolk, New Jersey, Remote. No new fetch is implied; this
+    only classifies a location string already on a posting. When NYC and
+    another region both appear, NYC wins so the stricter 2-year cap applies.
+    Suffolk is recognized before a bare ", NY" can be treated as NYC.
+    Remote (including US-remote with no other region) keeps the 2-year rule.
+    """
+    loc = loc or ""
+    suffolk = bool(SUFFOLK_RE.search(loc))
+    nj = bool(NJ_RE.search(loc))
+    nyc = bool(NYC_CORE_RE.search(loc) or (NYC_RE.search(loc) and not suffolk))
+    if nyc:
+        return "NYC"
+    if suffolk:
+        return "Suffolk"
+    if nj:
+        return "New Jersey"
     if REMOTE_RE.search(loc):
-        if US_RE.search(loc) or not NONUS_RE.search(loc): return "Remote"
+        if US_RE.search(loc) or not NONUS_RE.search(loc):
+            return "Remote"
     return None
+
+
+def loc_class(loc):
+    """Page/location bucket: NYC, Suffolk, New Jersey, or Remote; else None."""
+    return classify_scope(loc)
+
+
+def is_us_remote(*texts):
+    """True if the texts describe a US-only remote role, not worldwide.
+
+    Checks location, title, and description. A non-US country without a US
+    marker, or worldwide/global language, is rejected.
+    """
+    blob = " ".join(t for t in texts if t)
+    if not blob or not REMOTE_RE.search(blob):
+        return False
+    if WORLDWIDE_RE.search(blob):
+        return False
+    if NONUS_RE.search(blob) and not US_RE.search(blob):
+        return False
+    return True
 
 def evaluate(j):
     title = j["title"].strip()
@@ -669,7 +781,7 @@ def evaluate(j):
         head = j["desc"][:250]
         if not TITLE_RE.search(head) or CODING_RE.search(head): return None, "coding/irrelevant"
         if senior_excluded(head): return None, "senior title"
-        lc = "NYC" if NYC_RE.search(head) else ("Remote" if REMOTE_RE.search(head) and not NONUS_RE.search(head) else None)
+        lc = classify_scope(head)
         if not lc: return None, "location"
     else:
         if NONTECH_RE.search(title) or not TITLE_RE.search(title):
@@ -687,7 +799,10 @@ def evaluate(j):
         return None, "irrelevant title"
     if ai_training_gig(title, desc): return None, "irrelevant title"
     over, ylabel = years_req(title, desc)
-    if over is not None: return None, "experience"
+    # Suffolk County NY and New Jersey skip the years cap. NYC and Remote
+    # (a deliberate choice) still drop when the minimum required years is above 2.
+    if over is not None and lc not in SCOPES_SKIP_EXPERIENCE:
+        return None, "experience"
     if unpaid(title, desc): return None, "pay"
     if per_task_pay(title, desc): return None, "pay"
     is_equity_only = equity_only(title, desc)
@@ -704,6 +819,9 @@ def evaluate(j):
         score += 3; notes.append("entry-level / new grad")
     if ylabel:
         score += 1; notes.append(ylabel)
+    elif over is not None:
+        # Kept only because this scope skips the years cap; still show the ask.
+        notes.append(f"asks {over}+ yrs")
     else:
         notes.append("no years req. found")
     if j.get("desc_truncated"):
@@ -721,7 +839,7 @@ def evaluate(j):
         j["salary"] = f"${pmin/1000:.0f}K–${pmax/1000:.0f}K"
         if pmax >= 150000: notes.append("top of range ≥$150K")
     cat = next(c for c, rx in CATS if re.search(rx, title if not j["source"].startswith("HN") else j["desc"][:250], re.I))
-    j.update(score=score, notes=", ".join(notes), category=cat, loc_class=lc)
+    j.update(score=score, notes=", ".join(notes), category=cat, loc_class=lc, scope=lc)
     return j, "kept"
 
 
