@@ -1,0 +1,1576 @@
+# kind	state	name	lat	lon	miles  (US Census 2024 Gazetteer; see geo/build_places.py)
+county	CT	greater bridgeport planning region	41.18456	-73.20940	50.2
+county	CT	naugatuck valley planning region	41.51893	-73.08791	70.5
+county	CT	south central connecticut planning region	41.29017	-72.83702	70.3
+county	CT	western connecticut planning region	41.27905	-73.44655	45.8
+county	NJ	bergen	40.95970	-74.07473	15.0
+county	NJ	burlington	39.87579	-74.66301	70.4
+county	NJ	essex	40.78740	-74.24629	13.9
+county	NJ	hudson	40.73137	-74.07860	5.2
+county	NJ	hunterdon	40.56528	-74.91197	50.4
+county	NJ	mercer	40.28250	-74.70372	49.9
+county	NJ	middlesex	40.43962	-74.40743	31.1
+county	NJ	monmouth	40.28705	-74.15245	33.5
+county	NJ	morris	40.85890	-74.54729	30.3
+county	NJ	ocean	39.86567	-74.25886	63.1
+county	NJ	passaic	41.03666	-74.29941	25.5
+county	NJ	somerset	40.56553	-74.61994	35.8
+county	NJ	sussex	41.13746	-74.69191	45.5
+county	NJ	union	40.65987	-74.30870	18.2
+county	NJ	warren	40.85349	-75.00950	54.1
+county	NY	bronx	40.84871	-73.85294	9.5
+county	NY	dutchess	41.75482	-73.74001	70.3
+county	NY	kings	40.63504	-73.95064	8.4
+county	NY	nassau	40.72961	-73.58941	20.7
+county	NY	new york	40.77664	-73.97019	1.7
+county	NY	orange	41.40241	-74.30625	47.8
+county	NY	putnam	41.42791	-73.74386	48.2
+county	NY	queens	40.65466	-73.84121	10.2
+county	NY	richmond	40.56126	-74.13990	15.6
+county	NY	rockland	41.15463	-74.02466	27.8
+county	NY	suffolk	40.94355	-72.69222	68.8
+county	NY	sullivan	41.71999	-74.77158	78.3
+county	NY	westchester	41.15269	-73.74575	30.2
+county	PA	bucks	40.33689	-75.10706	65.6
+county	PA	monroe	41.05624	-75.32906	73.3
+county	PA	northampton	40.75279	-75.30745	69.3
+county	PA	philadelphia	40.00938	-75.13335	79.4
+county	PA	pike	41.32595	-75.03151	67.4
+place	CT	ansonia	41.34425	-73.06982	62.7
+place	CT	ball pond	41.46165	-73.52685	54.4
+place	CT	bantam	41.72474	-73.24226	77.4
+place	CT	beacon falls	41.44369	-73.05192	68.0
+place	CT	bethany	41.42296	-72.99419	69.2
+place	CT	bethel	41.36029	-73.41394	51.4
+place	CT	bethlehem	41.63576	-73.21142	73.0
+place	CT	bigelow corners	41.46501	-73.50820	55.0
+place	CT	bogus hill	41.50809	-73.46298	58.7
+place	CT	botsford	41.35878	-73.26716	56.0
+place	CT	branchville	41.26784	-73.44337	45.3
+place	CT	branford	41.27995	-72.78595	72.3
+place	CT	branford center	41.27765	-72.81610	70.8
+place	CT	bridgeport	41.18739	-73.19576	50.9
+place	CT	bridgewater	41.52029	-73.36109	62.1
+place	CT	brookfield	41.47040	-73.39476	58.2
+place	CT	brookfield center	41.46236	-73.38753	58.0
+place	CT	byram	41.00110	-73.65412	24.3
+place	CT	candlewood isle	41.48853	-73.45328	57.8
+place	CT	candlewood knolls	41.47906	-73.46361	57.0
+place	CT	candlewood lake club	41.49314	-73.43679	58.5
+place	CT	candlewood orchards	41.47161	-73.43730	57.2
+place	CT	candlewood shores	41.48005	-73.43805	57.7
+place	CT	cannondale	41.21616	-73.42526	43.2
+place	CT	cheshire	41.50409	-72.89687	76.7
+place	CT	chimney point	41.50150	-73.44143	58.9
+place	CT	coleytown	41.17690	-73.34336	44.4
+place	CT	compo	41.12276	-73.35153	41.7
+place	CT	cornwall bridge	41.80618	-73.38439	79.1
+place	CT	cos cob	41.04859	-73.59190	28.9
+place	CT	danbury	41.39874	-73.47810	51.8
+place	CT	daniels farm	41.27690	-73.21226	54.1
+place	CT	darien	41.05215	-73.47971	33.4
+place	CT	darien downtown	41.07674	-73.46967	34.9
+place	CT	derby	41.32612	-73.08257	61.4
+place	CT	dodgingtown	41.37976	-73.35237	54.3
+place	CT	east	41.36044	-73.18653	59.0
+place	CT	east haven	41.29345	-72.85899	69.5
+place	CT	easton	41.26494	-73.30048	50.2
+place	CT	fairfield	41.17594	-73.27205	47.2
+place	CT	fairfield university	41.15895	-73.25706	47.1
+place	CT	gaylordsville	41.64172	-73.48096	66.7
+place	CT	georgetown	41.24198	-73.43567	44.2
+place	CT	glenville	41.03522	-73.66416	25.6
+place	CT	greens farms	41.12410	-73.32269	43.0
+place	CT	greenwich	41.02777	-73.62693	26.6
+place	CT	guilford	41.33903	-72.70609	77.9
+place	CT	guilford center	41.28051	-72.67622	77.3
+place	CT	hamden	41.39733	-72.92223	71.0
+place	CT	hawleyville	41.42891	-73.35044	57.1
+place	CT	heritage	41.48592	-73.23329	63.9
+place	CT	indian field	41.01984	-73.60803	26.9
+place	CT	inglenook	41.52307	-73.47354	59.4
+place	CT	kellogg point	41.46819	-73.45989	56.4
+place	CT	kent	41.72978	-73.45414	72.8
+place	CT	knollcrest	41.50119	-73.46688	58.2
+place	CT	lakes east	41.33067	-73.49254	47.4
+place	CT	lakes west	41.33632	-73.51194	47.2
+place	CT	lakeside woods	41.55481	-73.48402	61.1
+place	CT	litchfield	41.74094	-73.19275	79.6
+place	CT	long hill	41.26660	-73.22836	53.0
+place	CT	lordship	41.15302	-73.11423	53.1
+place	CT	mamanasco lake	41.31817	-73.52980	45.6
+place	CT	middlebury	41.52469	-73.12302	69.6
+place	CT	milford	41.22364	-73.06456	57.9
+place	CT	mill plain	41.15469	-73.26828	46.5
+place	CT	monroe	41.33924	-73.22283	56.6
+place	CT	morris	41.69432	-73.21000	76.4
+place	CT	murray	41.19741	-73.28952	47.4
+place	CT	naugatuck	41.48779	-73.05155	70.2
+place	CT	new canaan	41.14170	-73.49014	37.2
+place	CT	new fairfield	41.48032	-73.48686	56.5
+place	CT	new haven	41.31081	-72.92495	67.3
+place	CT	new milford	41.58029	-73.40393	64.6
+place	CT	new preston	41.69131	-73.33440	73.0
+place	CT	newtown	41.39950	-73.29398	57.3
+place	CT	noroton	41.05836	-73.49053	33.3
+place	CT	noroton heights	41.07409	-73.49722	33.7
+place	CT	north branford	41.36226	-72.78346	75.4
+place	CT	north haven	41.38146	-72.85637	73.0
+place	CT	northford	41.39581	-72.78318	76.7
+place	CT	norwalk	41.09274	-73.41980	37.6
+place	CT	oakville	41.58897	-73.09047	74.1
+place	CT	old greenwich	41.02012	-73.56767	28.5
+place	CT	old hill	41.14994	-73.37938	41.8
+place	CT	orange	41.28495	-73.02464	62.0
+place	CT	oronoque	41.25916	-73.11064	57.4
+place	CT	oxford	41.44403	-73.14823	64.5
+place	CT	pemberwick	41.01819	-73.65620	25.0
+place	CT	plattsville	41.22594	-73.25910	49.9
+place	CT	poplar plains	41.16887	-73.37824	42.7
+place	CT	prospect	41.49925	-72.97563	73.5
+place	CT	quinnipiac university	41.42010	-72.89361	73.1
+place	CT	redding	41.30542	-73.39258	49.0
+place	CT	redding center	41.30666	-73.38302	49.4
+place	CT	ridgebury	41.35676	-73.53589	47.7
+place	CT	ridgefield	41.26969	-73.49261	43.9
+place	CT	riverside	41.03009	-73.58372	28.3
+place	CT	rock ridge	41.03442	-73.64840	26.1
+place	CT	route 7 gateway	41.31876	-73.47538	47.2
+place	CT	roxbury	41.55553	-73.29603	65.9
+place	CT	sacred heart university	41.22148	-73.24420	50.3
+place	CT	sail harbor	41.52419	-73.46422	59.7
+place	CT	sandy hook	41.40900	-73.24263	59.5
+place	CT	saugatuck	41.11213	-73.36877	40.5
+place	CT	seymour	41.38547	-73.08364	64.1
+place	CT	shelton	41.30458	-73.13921	58.2
+place	CT	sherman	41.57211	-73.49506	62.0
+place	CT	south wilton	41.17229	-73.41697	41.4
+place	CT	southbury	41.47599	-73.22969	63.5
+place	CT	southport	41.13494	-73.28713	44.9
+place	CT	stamford	41.07961	-73.54608	32.1
+place	CT	staples	41.15537	-73.32563	44.2
+place	CT	stepney	41.32436	-73.26839	54.3
+place	CT	stratford	41.20569	-73.12799	54.5
+place	CT	stratford downtown	41.19885	-73.12767	54.2
+place	CT	tashua	41.27502	-73.25445	52.4
+place	CT	taylor corners	41.44641	-73.52869	53.4
+place	CT	thomaston	41.66494	-73.09632	78.0
+place	CT	tokeneke	41.05346	-73.46256	34.2
+place	CT	topstone	41.29631	-73.44657	46.8
+place	CT	trumbull	41.27289	-73.21190	53.9
+place	CT	trumbull center	41.24240	-73.18348	53.7
+place	CT	wallingford	41.45866	-72.80452	78.4
+place	CT	wallingford center	41.44992	-72.81833	77.4
+place	CT	warren	41.73586	-73.34283	75.6
+place	CT	washington	41.65617	-73.31018	71.5
+place	CT	waterbury	41.55850	-73.03669	74.3
+place	CT	watertown	41.60115	-73.12147	73.7
+place	CT	west haven	41.27212	-72.96750	64.0
+place	CT	west mountain	41.30008	-73.54232	44.2
+place	CT	weston	41.20324	-73.37878	44.3
+place	CT	westport	41.12083	-73.34346	42.0
+place	CT	wilton	41.21128	-73.44098	42.4
+place	CT	wilton center	41.19128	-73.42616	41.9
+place	CT	wolcott	41.59503	-72.96851	78.5
+place	CT	woodbridge	41.36354	-73.00389	66.2
+place	CT	woodbury	41.56163	-73.20610	68.9
+place	CT	woodbury center	41.54387	-73.20486	68.0
+place	CT	woodmont	41.22155	-72.99507	60.9
+place	NJ	aberdeen	40.43007	-74.22508	25.7
+place	NJ	alexandria	40.59453	-75.02657	55.7
+place	NJ	allamuchy	40.93136	-74.81174	45.0
+place	NJ	allendale	41.03267	-74.13383	20.8
+place	NJ	allenhurst	40.23595	-74.00242	35.8
+place	NJ	allentown	40.17858	-74.59006	50.9
+place	NJ	allenwood	40.13537	-74.09805	43.2
+place	NJ	alpha	40.65945	-75.15705	61.8
+place	NJ	alpine	40.96878	-73.91690	15.2
+place	NJ	ampere north	40.77574	-74.19183	11.0
+place	NJ	anderson	40.76126	-74.92557	49.3
+place	NJ	andover	40.98574	-74.74370	42.8
+place	NJ	annandale	40.64682	-74.88814	47.9
+place	NJ	asbury	40.69894	-75.00783	53.7
+place	NJ	asbury park	40.22288	-74.01023	36.7
+place	NJ	atlantic highlands	40.41177	-74.01984	23.7
+place	NJ	avenel	40.58433	-74.27163	19.1
+place	NJ	avon by the sea	40.19142	-74.01511	38.9
+place	NJ	barclay	39.90124	-75.00083	79.6
+place	NJ	barnegat	39.76768	-74.27740	69.9
+place	NJ	barnegat light	39.75129	-74.10676	69.6
+place	NJ	basking ridge	40.70655	-74.55763	30.2
+place	NJ	bass river	39.65836	-74.44811	79.6
+place	NJ	bay head	40.07032	-74.04816	47.4
+place	NJ	bayonne	40.66249	-74.11020	9.1
+place	NJ	beach haven west	39.67161	-74.23494	75.9
+place	NJ	beachwood	39.92840	-74.20219	58.2
+place	NJ	beattystown	40.82061	-74.85600	45.8
+place	NJ	bedminster	40.67428	-74.66050	35.9
+place	NJ	belford	40.42791	-74.07874	23.1
+place	NJ	belle mead	40.46858	-74.65702	40.4
+place	NJ	belleville	40.79348	-74.16116	9.7
+place	NJ	belmar	40.17966	-74.02444	39.7
+place	NJ	belvidere	40.82980	-75.07334	57.2
+place	NJ	bergenfield	40.92233	-73.99800	11.7
+place	NJ	berkeley	39.91291	-74.19309	59.1
+place	NJ	berkeley heights	40.67612	-74.42276	23.6
+place	NJ	bernards	40.67746	-74.56728	31.0
+place	NJ	bernardsville	40.73038	-74.59260	31.9
+place	NJ	bethlehem	40.66504	-75.01193	54.2
+place	NJ	beverly	40.06481	-74.92190	68.6
+place	NJ	blackwells mills	40.48071	-74.59829	37.3
+place	NJ	blairstown	40.98733	-74.95474	53.2
+place	NJ	blawenburg	40.40265	-74.69857	44.7
+place	NJ	bloomfield	40.80914	-74.18714	11.3
+place	NJ	bloomingdale	41.03547	-74.33561	26.7
+place	NJ	bloomsbury	40.65689	-75.07622	57.6
+place	NJ	bogota	40.87429	-74.02974	8.6
+place	NJ	boonton	40.90382	-74.40637	24.4
+place	NJ	bordentown	40.14969	-74.70768	56.5
+place	NJ	bound brook	40.56775	-74.53725	31.7
+place	NJ	bradley beach	40.20160	-74.01206	38.2
+place	NJ	bradley gardens	40.57210	-74.66344	37.8
+place	NJ	brainards	40.77176	-75.16993	62.1
+place	NJ	branchburg	40.56002	-74.71612	40.6
+place	NJ	branchville	41.14724	-74.74904	48.3
+place	NJ	brass castle	40.76310	-75.02640	54.6
+place	NJ	brick	40.06177	-74.10956	48.3
+place	NJ	bridgeville	40.84417	-75.03177	55.2
+place	NJ	bridgewater	40.59236	-74.60401	34.4
+place	NJ	bridgewater center	40.60274	-74.64610	36.2
+place	NJ	brielle	40.10534	-74.06441	45.0
+place	NJ	broadway	40.73557	-75.04953	55.8
+place	NJ	brookdale	40.83430	-74.17979	11.6
+place	NJ	brookfield	40.81502	-75.07181	57.1
+place	NJ	brookside	40.79457	-74.56404	30.5
+place	NJ	browns mills	39.97315	-74.56921	62.1
+place	NJ	brownville	40.39959	-74.29334	29.4
+place	NJ	budd lake	40.87349	-74.73683	40.2
+place	NJ	burlington	40.07882	-74.85248	65.3
+place	NJ	butler	40.99777	-74.34700	25.4
+place	NJ	buttzville	40.82839	-75.00617	53.7
+place	NJ	byram	40.96029	-74.71333	40.7
+place	NJ	byram center	40.93216	-74.71256	40.0
+place	NJ	caldwell	40.83924	-74.27703	16.4
+place	NJ	califon	40.71947	-74.83692	44.7
+place	NJ	carlstadt	40.82643	-74.06234	6.5
+place	NJ	carteret	40.58379	-74.22746	17.4
+place	NJ	cedar glen lakes	39.95374	-74.40028	59.5
+place	NJ	cedar glen west	40.03802	-74.28580	52.0
+place	NJ	cedar grove	40.85802	-74.22978	14.7
+place	NJ	cedar knolls	40.81891	-74.45519	25.1
+place	NJ	chatham	40.74069	-74.38448	21.0
+place	NJ	cherry hill	39.90461	-74.99700	79.3
+place	NJ	cherry hill mall	39.93821	-75.01236	78.2
+place	NJ	chester	40.77676	-74.68651	36.8
+place	NJ	chesterfield	40.11918	-74.66289	56.6
+place	NJ	cinnaminson	40.00016	-74.99163	74.3
+place	NJ	city of orange	40.76804	-74.23569	13.2
+place	NJ	clark	40.61847	-74.31600	19.8
+place	NJ	clearbrook	40.30984	-74.46519	39.8
+place	NJ	cliffside park	40.82205	-73.98793	4.7
+place	NJ	cliffwood beach	40.44321	-74.21784	24.7
+place	NJ	clifton	40.86214	-74.16039	11.9
+place	NJ	clinton	40.63010	-74.86720	47.1
+place	NJ	closter	40.97289	-73.96031	15.2
+place	NJ	clyde	40.48734	-74.51319	33.3
+place	NJ	colonia	40.58933	-74.31141	20.6
+place	NJ	colts neck	40.29344	-74.16826	33.3
+place	NJ	columbia	40.92587	-75.09406	59.2
+place	NJ	concordia	40.31459	-74.44736	38.9
+place	NJ	connecticut farms	40.69302	-74.27155	15.6
+place	NJ	cookstown	40.04374	-74.54765	57.3
+place	NJ	country lake estates	39.94899	-74.53793	62.8
+place	NJ	cranbury	40.31345	-74.52023	41.5
+place	NJ	crandon lakes	41.12273	-74.84051	51.5
+place	NJ	cranford	40.65609	-74.30356	18.1
+place	NJ	cream ridge	40.13222	-74.53725	51.9
+place	NJ	cresskill	40.94002	-73.95831	12.9
+place	NJ	crestwood	39.95510	-74.35207	58.5
+place	NJ	crosswicks	40.13985	-74.63652	54.6
+place	NJ	dayton	40.37785	-74.50779	37.8
+place	NJ	deal	40.24970	-73.99746	34.9
+place	NJ	deans	40.40315	-74.51531	36.9
+place	NJ	delanco	40.04953	-74.94724	70.3
+place	NJ	delaware	40.43976	-74.95633	55.4
+place	NJ	delaware park	40.70512	-75.18827	63.1
+place	NJ	delran	40.01302	-74.94742	72.1
+place	NJ	demarest	40.95410	-73.95492	13.9
+place	NJ	denville	40.88848	-74.48838	28.0
+place	NJ	dover	40.88560	-74.55916	31.4
+place	NJ	dover beaches north	39.99354	-74.07066	52.7
+place	NJ	dover beaches south	39.95488	-74.08173	55.5
+place	NJ	dumont	40.94524	-73.99243	13.2
+place	NJ	dunellen	40.59029	-74.46565	27.7
+place	NJ	eagleswood	39.64718	-74.28460	78.1
+place	NJ	east amwell	40.43499	-74.82303	49.2
+place	NJ	east brunswick	40.42625	-74.41824	32.1
+place	NJ	east franklin	40.49331	-74.47107	31.3
+place	NJ	east freehold	40.27575	-74.24131	35.7
+place	NJ	east hanover	40.81855	-74.36374	20.4
+place	NJ	east millstone	40.49722	-74.56973	35.5
+place	NJ	east newark	40.75201	-74.16219	9.3
+place	NJ	east orange	40.76505	-74.21165	11.9
+place	NJ	east rocky hill	40.41515	-74.61801	40.7
+place	NJ	east rutherford	40.81710	-74.08502	6.9
+place	NJ	east windsor	40.25914	-74.53358	44.8
+place	NJ	eastampton	40.00028	-74.75655	66.1
+place	NJ	eatontown	40.29162	-74.05412	32.2
+place	NJ	edgewater	40.82465	-73.97379	4.9
+place	NJ	edgewater park	40.05351	-74.91844	69.0
+place	NJ	edison	40.50440	-74.34884	25.8
+place	NJ	elizabeth	40.66637	-74.19350	12.5
+place	NJ	ellisburg	39.91989	-75.00934	79.0
+place	NJ	elmwood park	40.90453	-74.11951	12.6
+place	NJ	emerson	40.97499	-74.02325	15.4
+place	NJ	encore at monroe	40.31957	-74.46710	39.3
+place	NJ	englewood	40.89120	-73.97252	9.5
+place	NJ	englewood cliffs	40.88463	-73.94465	9.3
+place	NJ	englishtown	40.29614	-74.35958	37.3
+place	NJ	essex fells	40.82810	-74.27623	16.1
+place	NJ	evesham	39.85668	-74.90081	78.6
+place	NJ	ewing	40.26334	-74.79870	54.6
+place	NJ	fair haven	40.36194	-74.03878	27.2
+place	NJ	fair lawn	40.93583	-74.11750	14.4
+place	NJ	fairfield	40.88251	-74.30459	19.0
+place	NJ	fairview	40.82111	-74.00303	4.7
+place	NJ	fanwood	40.64170	-74.38569	22.4
+place	NJ	far hills	40.69089	-74.62154	33.7
+place	NJ	farmingdale	40.19836	-74.17008	39.6
+place	NJ	fieldsboro	40.13547	-74.73336	58.1
+place	NJ	finderne	40.56128	-74.57424	33.7
+place	NJ	finesville	40.61159	-75.17154	63.0
+place	NJ	flagtown	40.52252	-74.69104	40.4
+place	NJ	flanders	40.84316	-74.71068	38.5
+place	NJ	flemington	40.50864	-74.85987	49.0
+place	NJ	florence	40.11916	-74.80877	61.7
+place	NJ	florham park	40.77599	-74.39432	21.5
+place	NJ	fords	40.53604	-74.31355	22.9
+place	NJ	forked river	39.82581	-74.18076	65.0
+place	NJ	forsgate	40.34929	-74.46781	37.8
+place	NJ	fort dix	40.00561	-74.61107	61.3
+place	NJ	fort lee	40.85064	-73.97101	6.7
+place	NJ	frankford	41.16430	-74.73780	48.5
+place	NJ	franklin	40.47687	-74.55045	35.3
+place	NJ	franklin center	40.53153	-74.54141	33.0
+place	NJ	franklin lakes	41.00753	-74.20565	21.0
+place	NJ	franklin park	40.44463	-74.54204	36.2
+place	NJ	fredon	41.02468	-74.81822	47.4
+place	NJ	freehold	40.26022	-74.27588	37.4
+place	NJ	frelinghuysen	40.95949	-74.89515	49.7
+place	NJ	frenchtown	40.53054	-75.05285	58.1
+place	NJ	garfield	40.87980	-74.10825	10.9
+place	NJ	garwood	40.65133	-74.32315	19.1
+place	NJ	gillette	40.69518	-74.45687	25.1
+place	NJ	glen gardner	40.70038	-74.93952	50.2
+place	NJ	glen ridge	40.80480	-74.20457	12.1
+place	NJ	glen rock	40.95947	-74.12520	16.0
+place	NJ	golden triangle	39.92855	-75.03883	79.6
+place	NJ	great meadows	40.87581	-74.89658	48.5
+place	NJ	great notch	40.87148	-74.20863	14.3
+place	NJ	green	40.73723	-74.44835	24.3
+place	NJ	green brook	40.60383	-74.48321	28.1
+place	NJ	green knoll	40.60473	-74.61451	34.6
+place	NJ	greentree	39.89867	-74.96168	78.4
+place	NJ	greenwich	40.68027	-75.11871	59.6
+place	NJ	griggstown	40.43987	-74.59832	38.9
+place	NJ	groveville	40.17009	-74.65131	53.5
+place	NJ	guttenberg	40.79278	-74.00457	2.9
+place	NJ	hackensack	40.88940	-74.04570	9.9
+place	NJ	hackettstown	40.85370	-74.82488	44.5
+place	NJ	hainesburg	40.95723	-75.05224	57.6
+place	NJ	hainesport	39.97796	-74.83633	69.9
+place	NJ	haledon	40.93699	-74.18887	16.6
+place	NJ	hamburg	41.14876	-74.57342	41.1
+place	NJ	hamilton	40.20627	-74.67527	52.5
+place	NJ	hamilton square	40.22503	-74.65048	50.6
+place	NJ	hampton	41.09170	-74.78961	-1.0
+place	NJ	hanover	40.81995	-74.42799	23.7
+place	NJ	harding	40.74096	-74.49681	26.9
+place	NJ	hardwick	41.03971	-75.00666	56.9
+place	NJ	hardyston	41.12475	-74.55878	39.4
+place	NJ	harlingen	40.45151	-74.65459	40.9
+place	NJ	harmony	40.74770	-75.12278	59.6
+place	NJ	harrington park	40.99168	-73.98020	16.4
+place	NJ	harrison	40.74298	-74.15291	8.9
+place	NJ	harvey cedars	39.69958	-74.14151	73.3
+place	NJ	hasbrouck heights	40.86275	-74.07518	8.9
+place	NJ	haworth	40.96274	-73.99747	14.4
+place	NJ	hawthorne	40.95696	-74.15856	16.7
+place	NJ	hazlet	40.42563	-74.16869	24.7
+place	NJ	heathcote	40.39100	-74.57766	40.0
+place	NJ	helmetta	40.37842	-74.42338	34.7
+place	NJ	hewitt	41.17620	-74.32479	34.2
+place	NJ	hibernia	40.94462	-74.50088	30.1
+place	NJ	high bridge	40.67011	-74.89021	47.8
+place	NJ	highland lakes	41.17056	-74.46323	38.1
+place	NJ	highland park	40.50079	-74.42791	29.1
+place	NJ	highlands	40.40423	-73.98819	24.2
+place	NJ	hightstown	40.26846	-74.52580	44.0
+place	NJ	hillsborough	40.50807	-74.65288	39.0
+place	NJ	hillsdale	41.00713	-74.04512	17.8
+place	NJ	hillside	40.69589	-74.22880	13.4
+place	NJ	ho ho kus	40.99950	-74.09658	18.0
+place	NJ	hoboken	40.74525	-74.02793	2.4
+place	NJ	holiday city berkeley	39.96281	-74.27965	56.8
+place	NJ	holiday city south	39.95409	-74.23729	56.9
+place	NJ	holiday heights	39.93958	-74.25720	58.1
+place	NJ	holland	40.59804	-75.12417	60.7
+place	NJ	holmdel	40.37496	-74.17385	28.0
+place	NJ	hopatcong	40.95165	-74.66238	38.0
+place	NJ	hope	40.91209	-74.95889	52.1
+place	NJ	hopelawn	40.52863	-74.29363	22.5
+place	NJ	hopewell	40.35636	-74.81200	51.4
+place	NJ	howell	40.17811	-74.20623	41.5
+place	NJ	hutchinson	40.77925	-75.11996	59.5
+place	NJ	independence	40.88000	-74.87625	47.5
+place	NJ	interlaken	40.23431	-74.01594	35.9
+place	NJ	irvington	40.72386	-74.23252	13.2
+place	NJ	iselin	40.57014	-74.31637	21.6
+place	NJ	island heights	39.94180	-74.14384	56.7
+place	NJ	jackson	40.09093	-74.36127	49.9
+place	NJ	jamesburg	40.34904	-74.44020	36.8
+place	NJ	jefferson	41.00126	-74.55129	34.2
+place	NJ	jersey	40.71142	-74.06476	5.2
+place	NJ	jobstown	40.03093	-74.70047	62.6
+place	NJ	johnsonburg	40.96300	-74.87099	48.5
+place	NJ	juliustown	40.01209	-74.67153	62.7
+place	NJ	kean university	40.67788	-74.23313	14.1
+place	NJ	keansburg	40.45187	-74.15563	22.7
+place	NJ	kearny	40.75233	-74.12309	7.3
+place	NJ	keasbey	40.51472	-74.31186	23.9
+place	NJ	kendall park	40.41340	-74.56245	38.4
+place	NJ	kenilworth	40.67809	-74.28811	16.8
+place	NJ	kenvil	40.88105	-74.61966	34.4
+place	NJ	keyport	40.43263	-74.20034	24.9
+place	NJ	kingston	40.38145	-74.61398	41.9
+place	NJ	kingston estates	39.91808	-74.99018	78.4
+place	NJ	kingwood	40.49470	-75.01946	57.2
+place	NJ	kinnelon	40.98204	-74.38590	26.3
+place	NJ	knowlton	40.92926	-75.06180	57.6
+place	NJ	lacey	39.85515	-74.26715	63.9
+place	NJ	lafayette	41.12123	-74.67030	43.9
+place	NJ	lake como	40.17001	-74.02486	40.4
+place	NJ	lake hiawatha	40.88147	-74.38261	22.6
+place	NJ	lake hopatcong	40.95956	-74.60951	35.6
+place	NJ	lake mohawk	41.01298	-74.67148	40.1
+place	NJ	lake telemark	40.95983	-74.49773	30.4
+place	NJ	lakehurst	40.01312	-74.32036	54.2
+place	NJ	lakewood	40.09398	-74.21148	47.1
+place	NJ	lambertville	40.36856	-74.94305	57.0
+place	NJ	lamington	40.67173	-74.70633	38.3
+place	NJ	landing	40.90690	-74.66205	37.0
+place	NJ	laurence harbor	40.44685	-74.25998	25.7
+place	NJ	lavallette	39.96947	-74.07188	54.4
+place	NJ	lawrence	40.29589	-74.72009	50.0
+place	NJ	lawrenceville	40.30262	-74.73852	50.4
+place	NJ	layton	41.21852	-74.82348	54.3
+place	NJ	lebanon	40.64186	-74.83331	45.2
+place	NJ	ledgewood	40.88327	-74.66803	36.9
+place	NJ	leisure	40.04380	-74.18641	50.2
+place	NJ	leisure knoll	40.01805	-74.28963	53.3
+place	NJ	leisure village east	40.04044	-74.16893	50.3
+place	NJ	leisure village west	40.01028	-74.28090	53.7
+place	NJ	leisuretowne	39.89453	-74.70948	70.6
+place	NJ	leonardo	40.41972	-74.06021	23.4
+place	NJ	leonia	40.86339	-73.98847	7.6
+place	NJ	liberty	40.86974	-74.93807	50.5
+place	NJ	liberty corner	40.66249	-74.58463	32.1
+place	NJ	lincoln park	40.92375	-74.30424	20.4
+place	NJ	lincroft	40.33536	-74.13272	30.0
+place	NJ	linden	40.62734	-74.23631	15.9
+place	NJ	little egg harbor	39.63297	-74.33103	79.6
+place	NJ	little falls	40.87559	-74.21737	14.8
+place	NJ	little ferry	40.84343	-74.03424	6.7
+place	NJ	little silver	40.33695	-74.03454	28.9
+place	NJ	livingston	40.78583	-74.32910	18.2
+place	NJ	llewellyn park	40.78932	-74.23968	13.6
+place	NJ	loch arbour	40.23230	-74.00001	36.1
+place	NJ	lodi	40.87792	-74.08250	10.0
+place	NJ	long branch	40.29537	-73.98990	31.7
+place	NJ	long hill	40.68288	-74.49162	27.0
+place	NJ	long valley	40.78163	-74.77684	41.5
+place	NJ	lopatcong	40.71400	-75.15547	61.4
+place	NJ	lopatcong overlook	40.69711	-75.14520	60.9
+place	NJ	lower berkshire valley	40.91218	-74.61401	34.7
+place	NJ	lumberton	39.95885	-74.80248	69.8
+place	NJ	lyndhurst	40.79711	-74.11298	7.4
+place	NJ	lyons	40.68077	-74.54844	30.0
+place	NJ	macopin	41.02687	-74.38004	28.0
+place	NJ	madison	40.75804	-74.41781	22.7
+place	NJ	madison park	40.44596	-74.29639	26.9
+place	NJ	mahwah	41.08207	-74.18306	24.9
+place	NJ	manahawkin	39.68994	-74.24265	74.8
+place	NJ	manalapan	40.28235	-74.34656	37.7
+place	NJ	manasquan	40.11242	-74.03816	44.4
+place	NJ	manchester	39.96162	-74.37532	58.5
+place	NJ	mansfield	40.80846	-74.91023	-1.0
+place	NJ	mantoloking	40.05669	-74.04816	48.3
+place	NJ	manville	40.54127	-74.58927	35.0
+place	NJ	maple shade	39.95238	-74.99490	76.8
+place	NJ	maplewood	40.73361	-74.27116	15.1
+place	NJ	marksboro	40.97930	-74.90253	50.5
+place	NJ	marlboro	40.34293	-74.25720	31.8
+place	NJ	marlton	39.90189	-74.92928	77.1
+place	NJ	martinsville	40.60295	-74.57579	32.7
+place	NJ	matawan	40.41104	-74.23653	27.2
+place	NJ	maywood	40.90288	-74.06346	11.1
+place	NJ	mcguire afb	40.02799	-74.58782	59.4
+place	NJ	medford	39.86427	-74.82466	75.8
+place	NJ	medford lakes	39.85365	-74.81167	76.0
+place	NJ	mendham	40.80126	-74.57012	30.8
+place	NJ	menlo park terrace	40.55341	-74.32426	22.6
+place	NJ	mercerville	40.23583	-74.69225	51.6
+place	NJ	merchantville	39.95022	-75.05034	79.0
+place	NJ	metuchen	40.54245	-74.36277	24.7
+place	NJ	middlebush	40.50204	-74.53538	33.8
+place	NJ	middlesex	40.57463	-74.49826	29.7
+place	NJ	middletown	40.40479	-74.07140	24.6
+place	NJ	midland park	40.99581	-74.14126	18.6
+place	NJ	milford	40.57348	-75.08970	59.3
+place	NJ	millburn	40.74161	-74.32129	17.7
+place	NJ	millington	40.67504	-74.51479	28.3
+place	NJ	millstone	40.49987	-74.59553	36.6
+place	NJ	milltown	40.45022	-74.43479	31.6
+place	NJ	mine hill	40.87809	-74.60118	33.4
+place	NJ	monmouth beach	40.33590	-73.98561	28.9
+place	NJ	monmouth junction	40.37607	-74.55792	39.9
+place	NJ	monroe	40.31948	-74.42879	38.0
+place	NJ	monroe manor	40.25902	-74.47428	42.8
+place	NJ	montague	41.28096	-74.73051	53.3
+place	NJ	montclair	40.82500	-74.21086	12.8
+place	NJ	montclair state university	40.86592	-74.19836	13.6
+place	NJ	montgomery	40.42612	-74.67845	42.9
+place	NJ	montvale	41.05459	-74.04730	21.0
+place	NJ	montville	40.91283	-74.35892	22.5
+place	NJ	moonachie	40.84133	-74.05767	7.2
+place	NJ	moorestown	39.97872	-74.94265	73.6
+place	NJ	moorestown lenola	39.96612	-74.96156	74.9
+place	NJ	morganville	40.37605	-74.23261	29.2
+place	NJ	morris	40.79613	-74.49380	26.8
+place	NJ	morris plains	40.83881	-74.47420	26.3
+place	NJ	morristown	40.79656	-74.47732	26.0
+place	NJ	mount arlington	40.92075	-74.64079	36.2
+place	NJ	mount hermon	40.92193	-74.99400	54.1
+place	NJ	mount holly	39.99534	-74.78647	67.3
+place	NJ	mount hope	40.91873	-74.55085	31.7
+place	NJ	mount laurel	39.94899	-74.90025	73.6
+place	NJ	mount olive	40.86560	-74.74193	40.4
+place	NJ	mount tabor	40.87228	-74.47393	26.9
+place	NJ	mountain lake	40.85980	-74.98757	53.0
+place	NJ	mountain lakes	40.89085	-74.44203	25.7
+place	NJ	mountainside	40.68072	-74.36029	20.3
+place	NJ	navesink	40.40029	-74.04481	24.6
+place	NJ	neptune	40.21382	-74.05371	37.5
+place	NJ	neshanic	40.50540	-74.71202	41.9
+place	NJ	neshanic station	40.52827	-74.73544	42.4
+place	NJ	netcong	40.89923	-74.70082	38.8
+place	NJ	new	40.71841	-75.07724	57.3
+place	NJ	new brunswick	40.48668	-74.44441	30.4
+place	NJ	new egypt	40.06515	-74.52706	55.5
+place	NJ	new hanover	40.01397	-74.57502	59.8
+place	NJ	new milford	40.93416	-74.01945	12.6
+place	NJ	new providence	40.69889	-74.40662	22.5
+place	NJ	new vernon	40.73889	-74.48046	26.0
+place	NJ	newark	40.72422	-74.17257	10.1
+place	NJ	newfoundland	41.05536	-74.42915	31.2
+place	NJ	newton	41.05149	-74.75360	45.1
+place	NJ	north arlington	40.78626	-74.12622	7.8
+place	NJ	north bergen	40.79364	-74.02503	3.5
+place	NJ	north brunswick	40.45039	-74.47942	33.4
+place	NJ	north caldwell	40.86450	-74.26000	16.3
+place	NJ	north haledon	40.96362	-74.18528	17.9
+place	NJ	north hanover	40.08996	-74.58544	55.7
+place	NJ	north middletown	40.43899	-74.11852	22.9
+place	NJ	north plainfield	40.62125	-74.43947	25.6
+place	NJ	northvale	41.01287	-73.94855	18.0
+place	NJ	norwood	40.99205	-73.95055	16.5
+place	NJ	nutley	40.82062	-74.15625	10.1
+place	NJ	oak ridge	41.03105	-74.49824	33.0
+place	NJ	oakhurst	40.26149	-74.02655	34.1
+place	NJ	oakland	41.03102	-74.24050	23.4
+place	NJ	ocean	40.25441	-74.03194	34.6
+place	NJ	ocean acres	39.74201	-74.28106	71.7
+place	NJ	ocean gate	39.92645	-74.13476	57.7
+place	NJ	ocean grove	40.21182	-74.00694	37.5
+place	NJ	oceanport	40.31601	-74.02048	30.3
+place	NJ	ogdensburg	41.08009	-74.59763	39.2
+place	NJ	old bridge	40.40463	-74.30854	29.5
+place	NJ	old tappan	41.02331	-73.98422	18.6
+place	NJ	oldwick	40.66746	-74.73945	40.0
+place	NJ	oradell	40.95665	-74.03286	14.2
+place	NJ	oxford	40.80865	-74.99342	52.9
+place	NJ	packanack lake	40.93854	-74.25584	19.1
+place	NJ	palisades park	40.84702	-73.99706	6.5
+place	NJ	palmyra	40.00310	-75.03589	75.9
+place	NJ	panther valley	40.90967	-74.84181	46.1
+place	NJ	paramus	40.94730	-74.07017	14.1
+place	NJ	park ridge	41.03618	-74.04429	19.7
+place	NJ	parsippany	40.86406	-74.41237	23.7
+place	NJ	parsippany troy hills	40.85964	-74.42335	24.1
+place	NJ	passaic	40.85755	-74.12909	10.4
+place	NJ	paterson	40.91477	-74.16283	14.5
+place	NJ	peapack and gladstone	40.71578	-74.65405	35.2
+place	NJ	pemberton	39.95859	-74.60461	63.9
+place	NJ	pemberton heights	39.95792	-74.67492	65.9
+place	NJ	pennington	40.32492	-74.78878	51.6
+place	NJ	pennsauken	39.96837	-75.05785	78.4
+place	NJ	pequannock	40.96267	-74.30521	22.1
+place	NJ	perth amboy	40.52016	-74.27133	22.1
+place	NJ	phillipsburg	40.69197	-75.17901	62.7
+place	NJ	pine beach	39.93606	-74.16979	57.4
+place	NJ	pine brook	40.86990	-74.34424	20.5
+place	NJ	pine lake park	40.00160	-74.25898	54.0
+place	NJ	pine ridge at crestwood	39.96151	-74.31208	57.4
+place	NJ	pines lake	40.99867	-74.26377	22.3
+place	NJ	piscataway	40.54554	-74.46072	28.8
+place	NJ	plainfield	40.61544	-74.41577	24.6
+place	NJ	plainsboro	40.33781	-74.58073	42.5
+place	NJ	plainsboro center	40.33127	-74.59159	43.3
+place	NJ	pleasant plains	40.45312	-74.57646	37.4
+place	NJ	pleasantdale	40.80400	-74.27463	15.6
+place	NJ	pluckemin	40.64526	-74.63463	34.9
+place	NJ	plumsted	40.04572	-74.48525	55.6
+place	NJ	pohatcong	40.63648	-75.17491	62.9
+place	NJ	point pleasant	40.07775	-74.06992	46.9
+place	NJ	point pleasant beach	40.09257	-74.04517	45.8
+place	NJ	pompton lakes	41.00273	-74.28674	23.4
+place	NJ	pompton plains	40.96741	-74.30697	22.4
+place	NJ	port colden	40.76641	-74.95336	50.7
+place	NJ	port monmouth	40.43424	-74.10067	22.9
+place	NJ	port morris	40.90626	-74.68410	38.1
+place	NJ	port murray	40.79283	-74.92716	49.4
+place	NJ	port reading	40.56742	-74.24493	18.8
+place	NJ	pottersville	40.71364	-74.72568	38.9
+place	NJ	preakness	40.93821	-74.22489	17.9
+place	NJ	presidential lakes estates	39.91495	-74.56351	65.5
+place	NJ	princeton	40.35824	-74.66673	45.1
+place	NJ	princeton junction	40.32317	-74.62187	44.8
+place	NJ	princeton meadows	40.33562	-74.56475	42.0
+place	NJ	prospect park	40.94156	-74.17409	16.3
+place	NJ	rahway	40.60715	-74.28053	18.6
+place	NJ	rainbow lakes	40.87411	-74.45504	26.0
+place	NJ	ramapo college of new jersey	41.08082	-74.17412	24.7
+place	NJ	ramblewood	39.93205	-74.95278	76.3
+place	NJ	ramsey	41.06132	-74.14700	22.9
+place	NJ	ramtown	40.11471	-74.15016	45.0
+place	NJ	randolph	40.84164	-74.57852	31.7
+place	NJ	raritan	40.57134	-74.64603	36.9
+place	NJ	readington	40.58411	-74.76999	42.8
+place	NJ	red bank	40.34872	-74.06653	28.3
+place	NJ	regency at monroe	40.32087	-74.38626	36.6
+place	NJ	renaissance at monroe	40.26345	-74.48070	42.8
+place	NJ	ridgefield	40.83268	-74.01409	5.7
+place	NJ	ridgefield park	40.85471	-74.01993	7.2
+place	NJ	ridgewood	40.98159	-74.11351	17.1
+place	NJ	ringoes	40.43088	-74.87180	51.7
+place	NJ	ringwood	41.10396	-74.27114	28.4
+place	NJ	river edge	40.92677	-74.03747	12.3
+place	NJ	river vale	41.01420	-74.00677	18.0
+place	NJ	riverdale	40.99589	-74.31453	24.0
+place	NJ	riverside	40.03568	-74.95580	71.3
+place	NJ	riverton	40.01114	-75.01413	74.7
+place	NJ	robbinsville	40.22382	-74.59499	48.7
+place	NJ	robbinsville center	40.21997	-74.63022	50.1
+place	NJ	robertsville	40.33951	-74.29437	33.0
+place	NJ	rochelle park	40.90650	-74.07801	11.6
+place	NJ	rockaway	40.89585	-74.51732	29.6
+place	NJ	rockleigh	41.00024	-73.93407	17.2
+place	NJ	rocky hill	40.40035	-74.63892	42.2
+place	NJ	roebling	40.11722	-74.77784	60.7
+place	NJ	roosevelt	40.22074	-74.47016	44.8
+place	NJ	roseland	40.82174	-74.31015	17.7
+place	NJ	roselle	40.65221	-74.26016	16.1
+place	NJ	roselle park	40.66531	-74.26656	16.0
+place	NJ	ross corner	41.12808	-74.71360	46.0
+place	NJ	rossmoor	40.33475	-74.47009	38.6
+place	NJ	roxbury	40.88841	-74.65150	36.1
+place	NJ	rumson	40.36207	-74.00451	27.1
+place	NJ	rutgers university busch campus	40.51960	-74.46748	30.1
+place	NJ	rutgers university livingston campus	40.51772	-74.44477	29.2
+place	NJ	rutherford	40.82031	-74.10604	7.9
+place	NJ	saddle brook	40.90310	-74.09359	11.8
+place	NJ	saddle river	41.02370	-74.09255	19.5
+place	NJ	sandyston	41.21362	-74.81353	53.7
+place	NJ	sayreville	40.46695	-74.32019	26.5
+place	NJ	scotch plains	40.63303	-74.37290	22.0
+place	NJ	sea bright	40.35943	-73.97489	27.3
+place	NJ	sea girt	40.13050	-74.03384	43.2
+place	NJ	seaside heights	39.94491	-74.07829	56.1
+place	NJ	seaside park	39.92637	-74.07871	57.4
+place	NJ	secaucus	40.78196	-74.06765	4.8
+place	NJ	sewaren	40.54885	-74.25517	20.1
+place	NJ	shamong	39.78500	-74.71718	77.3
+place	NJ	shark river hills	40.19229	-74.04741	39.0
+place	NJ	ship bottom	39.64535	-74.18300	77.3
+place	NJ	short hills	40.73916	-74.32744	18.0
+place	NJ	shrewsbury	40.32645	-74.05737	29.8
+place	NJ	silver lake	40.93212	-74.95043	-1.0
+place	NJ	silver ridge	39.96172	-74.23594	56.3
+place	NJ	singac	40.88494	-74.24291	16.3
+place	NJ	six mile run	40.47015	-74.53405	34.9
+place	NJ	skillman	40.42819	-74.71229	44.3
+place	NJ	somerset	40.50851	-74.50021	31.9
+place	NJ	somerville	40.56975	-74.60768	35.1
+place	NJ	south amboy	40.48639	-74.27876	24.1
+place	NJ	south bound brook	40.55395	-74.52746	31.7
+place	NJ	south brunswick	40.38470	-74.52276	38.1
+place	NJ	south hackensack	40.86480	-74.04811	8.4
+place	NJ	south orange	40.74881	-74.26151	14.5
+place	NJ	south plainfield	40.57441	-74.41480	25.8
+place	NJ	south river	40.44565	-74.37846	29.7
+place	NJ	south toms river	39.93905	-74.20701	57.5
+place	NJ	southampton	39.91593	-74.71750	69.6
+place	NJ	sparta	41.05228	-74.62791	39.4
+place	NJ	spotswood	40.39361	-74.39274	32.9
+place	NJ	spring lake	40.15376	-74.02685	41.5
+place	NJ	spring lake heights	40.14948	-74.04617	41.9
+place	NJ	springdale	39.87619	-74.97214	79.9
+place	NJ	springfield	40.69797	-74.33444	18.8
+place	NJ	stafford	39.70573	-74.26433	73.9
+place	NJ	stanhope	40.91337	-74.70363	39.2
+place	NJ	stewartsville	40.68892	-75.10224	58.7
+place	NJ	stillwater	41.07413	-74.86888	51.2
+place	NJ	stirling	40.68042	-74.48892	26.9
+place	NJ	stockton	40.40585	-74.97063	57.1
+place	NJ	stonebridge	40.29547	-74.46862	40.6
+place	NJ	strathmore	40.40202	-74.22155	27.3
+place	NJ	succasunna	40.85447	-74.65736	35.9
+place	NJ	summit	40.71562	-74.36468	20.1
+place	NJ	surf	39.66432	-74.17162	75.9
+place	NJ	sussex	41.20877	-74.60824	45.2
+place	NJ	tabernacle	39.82057	-74.65259	73.5
+place	NJ	teaneck	40.89032	-74.01148	9.5
+place	NJ	ten mile run	40.42292	-74.58710	39.0
+place	NJ	tenafly	40.91831	-73.95052	11.5
+place	NJ	teterboro	40.85457	-74.05962	8.0
+place	NJ	tewksbury	40.69223	-74.77343	41.6
+place	NJ	the college of new jersey	40.26838	-74.77790	53.5
+place	NJ	the hills	40.65379	-74.62098	34.1
+place	NJ	the ponds	40.30683	-74.45321	39.5
+place	NJ	three bridges	40.52059	-74.80017	45.7
+place	NJ	tinton falls	40.26626	-74.09613	34.2
+place	NJ	titusville	40.30892	-74.87493	56.0
+place	NJ	toms river	39.99426	-74.16615	53.4
+place	NJ	totowa	40.90342	-74.21978	16.1
+place	NJ	towaco	40.92692	-74.34244	22.2
+place	NJ	trenton	40.22384	-74.76362	55.0
+place	NJ	troy hills	40.85059	-74.39663	22.6
+place	NJ	twin rivers	40.26354	-74.49192	43.1
+place	NJ	union	40.69527	-74.26908	15.5
+place	NJ	union beach	40.44749	-74.17005	23.3
+place	NJ	upper freehold	40.15357	-74.52931	50.4
+place	NJ	upper greenwood lake	41.18585	-74.37815	36.2
+place	NJ	upper montclair	40.84258	-74.20130	12.9
+place	NJ	upper pohatcong	40.67739	-75.15571	61.6
+place	NJ	upper saddle river	41.06316	-74.09997	22.2
+place	NJ	upper stewartsville	40.70479	-75.12056	59.6
+place	NJ	vauxhall	40.71738	-74.28378	15.9
+place	NJ	vernon	41.19520	-74.48876	40.3
+place	NJ	vernon center	41.18879	-74.50405	40.5
+place	NJ	vernon valley	41.24222	-74.48611	42.7
+place	NJ	verona	40.83247	-74.24286	14.6
+place	NJ	victory gardens	40.87613	-74.54353	30.5
+place	NJ	vienna	40.87225	-74.87252	47.2
+place	NJ	vincentown	39.93630	-74.75119	69.5
+place	NJ	vista center	40.15905	-74.32233	44.8
+place	NJ	voorhees	40.48218	-74.49251	32.6
+place	NJ	waldwick	41.01337	-74.12522	19.4
+place	NJ	wall	40.16583	-74.09799	41.1
+place	NJ	wallington	40.85308	-74.10632	9.4
+place	NJ	walpack	41.12082	-74.89030	53.7
+place	NJ	wanamassa	40.23682	-74.02886	35.8
+place	NJ	wanaque	41.04242	-74.28864	25.5
+place	NJ	wantage	41.25220	-74.63284	48.3
+place	NJ	waretown	39.78981	-74.19328	67.5
+place	NJ	warren	40.63459	-74.51904	29.2
+place	NJ	washington	40.78465	-74.79769	42.6
+place	NJ	washington crossing	40.29624	-74.86028	55.8
+place	NJ	watchung	40.64285	-74.43623	24.9
+place	NJ	watsessing	40.78657	-74.20116	11.6
+place	NJ	wayne	40.94586	-74.24508	19.0
+place	NJ	weehawken	40.76801	-74.01701	2.0
+place	NJ	west amwell	40.37905	-74.88774	54.0
+place	NJ	west belmar	40.17067	-74.03758	40.4
+place	NJ	west caldwell	40.84723	-74.29443	17.5
+place	NJ	west freehold	40.23090	-74.29407	39.6
+place	NJ	west long branch	40.28790	-74.02002	32.3
+place	NJ	west milford	41.10518	-74.39100	32.3
+place	NJ	west new york	40.78603	-74.00951	2.6
+place	NJ	west orange	40.78576	-74.26506	14.9
+place	NJ	west windsor	40.29025	-74.62767	46.6
+place	NJ	westampton	40.01673	-74.82091	67.3
+place	NJ	westfield	40.65164	-74.34345	20.1
+place	NJ	weston	40.52241	-74.57412	34.8
+place	NJ	westwood	40.98903	-74.03187	16.4
+place	NJ	wharton	40.89706	-74.57451	32.4
+place	NJ	whippany	40.82328	-74.41869	23.2
+place	NJ	white	40.82120	-75.03050	54.9
+place	NJ	white horse	40.19182	-74.70137	54.1
+place	NJ	white house station	40.62069	-74.77347	42.4
+place	NJ	white meadow lake	40.92377	-74.51048	29.9
+place	NJ	whittingham	40.32665	-74.44547	38.2
+place	NJ	william paterson university of new jersey	40.94582	-74.19822	17.3
+place	NJ	willingboro	40.02795	-74.88698	69.1
+place	NJ	windsor	40.24740	-74.58133	47.0
+place	NJ	winfield	40.63488	-74.28985	18.0
+place	NJ	wood ridge	40.85018	-74.08707	8.6
+place	NJ	woodbridge	40.56126	-74.29238	20.9
+place	NJ	woodcliff lake	41.02598	-74.06106	19.2
+place	NJ	woodland	39.84129	-74.51774	69.1
+place	NJ	woodland park	40.88985	-74.19436	14.5
+place	NJ	wrightstown	40.02559	-74.63191	60.8
+place	NJ	wyckoff	40.99909	-74.16885	19.5
+place	NJ	yardville	40.18661	-74.66314	53.0
+place	NJ	yorketown	40.30591	-74.33890	36.1
+place	NJ	zarephath	40.53457	-74.57237	34.4
+place	NY	accord	41.80149	-74.23026	73.5
+place	NY	airmont	41.09916	-74.09792	24.6
+place	NY	albertson	40.77159	-73.64816	17.6
+place	NY	amenia	41.82296	-73.55386	77.2
+place	NY	amityville	40.66984	-73.41579	30.3
+place	NY	aquebogue	40.94401	-72.61540	72.7
+place	NY	ardsley	41.01348	-73.83929	19.5
+place	NY	arlington	41.69648	-73.89895	65.3
+place	NY	armonk	41.13346	-73.71928	29.6
+place	NY	asharoken	40.93927	-73.38506	33.8
+place	NY	atlantic beach	40.58606	-73.72510	17.9
+place	NY	babylon	40.69368	-73.32600	34.7
+place	NY	baiting hollow	40.96279	-72.74425	66.4
+place	NY	baldwin	40.65013	-73.60771	21.0
+place	NY	balmville	41.52790	-74.02463	53.5
+place	NY	bardonia	41.11395	-73.97930	24.9
+place	NY	barnum island	40.60492	-73.64313	20.6
+place	NY	barryville	41.48126	-74.91680	69.9
+place	NY	baxter estates	40.83377	-73.69476	16.1
+place	NY	bay park	40.63182	-73.66852	18.6
+place	NY	bay shore	40.72938	-73.25014	38.5
+place	NY	bayport	40.74598	-73.05639	48.6
+place	NY	bayville	40.90726	-73.56117	24.5
+place	NY	baywood	40.75335	-73.28993	36.3
+place	NY	beacon	41.50324	-73.96474	51.8
+place	NY	beaver dam lake	41.43896	-74.12593	47.9
+place	NY	bedford	41.18686	-73.65738	34.4
+place	NY	bedford hills	41.24057	-73.68815	37.0
+place	NY	beekman	41.60353	-73.69889	60.5
+place	NY	belle terre	40.96070	-73.06727	50.0
+place	NY	bellerose	40.72427	-73.71667	14.1
+place	NY	bellerose terrace	40.72215	-73.72516	13.7
+place	NY	bellmore	40.66024	-73.52660	24.8
+place	NY	bellport	40.75095	-72.94133	54.6
+place	NY	bethel	41.68877	-74.85484	78.9
+place	NY	bethpage	40.74952	-73.48554	26.1
+place	NY	blauvelt	41.06824	-73.95494	21.8
+place	NY	blooming grove	41.39431	-74.18294	45.4
+place	NY	bloomingburg	41.55195	-74.44376	60.1
+place	NY	blue point	40.75164	-73.03502	49.7
+place	NY	bohemia	40.77701	-73.13509	44.5
+place	NY	brentwood	40.78392	-73.25223	38.3
+place	NY	brewster	41.39616	-73.61627	48.3
+place	NY	brewster heights	41.40728	-73.62857	48.8
+place	NY	brewster hill	41.42130	-73.60686	50.1
+place	NY	briarcliff manor	41.14033	-73.84750	27.6
+place	NY	bridgeville	41.63102	-74.62761	69.2
+place	NY	brightwaters	40.71643	-73.26151	37.9
+place	NY	brinckerhoff	41.55347	-73.86288	55.6
+place	NY	bronx	40.84871	-73.85294	9.5
+place	NY	bronxville	40.93949	-73.82644	15.2
+place	NY	brookhaven	40.85745	-72.95984	54.0
+place	NY	brooklyn	40.63504	-73.95064	8.4
+place	NY	brookville	40.80791	-73.57012	22.0
+place	NY	buchanan	41.26317	-73.94497	35.2
+place	NY	calverton	40.91994	-72.77337	64.3
+place	NY	captree	40.64607	-73.25705	38.8
+place	NY	carle place	40.74990	-73.61237	19.5
+place	NY	carmel	41.38710	-73.72274	45.8
+place	NY	cedarhurst	40.62520	-73.72783	16.1
+place	NY	center moriches	40.79931	-72.79652	62.2
+place	NY	centereach	40.86807	-73.08210	47.8
+place	NY	centerport	40.90243	-73.37143	33.6
+place	NY	central islip	40.78359	-73.19447	41.4
+place	NY	centre island	40.89855	-73.52192	26.1
+place	NY	chappaqua	41.15592	-73.76827	30.0
+place	NY	chelsea cove	41.61324	-73.74701	60.6
+place	NY	chester	41.33025	-74.27696	42.6
+place	NY	chestnut ridge	41.08491	-74.04807	23.1
+place	NY	clarkstown	41.13418	-73.96573	26.3
+place	NY	clinton	41.86426	-73.81958	77.2
+place	NY	clintondale	41.69027	-74.04265	64.8
+place	NY	cold spring	41.41924	-73.95475	46.0
+place	NY	cold spring harbor	40.86432	-73.45641	28.6
+place	NY	commack	40.84345	-73.28334	37.2
+place	NY	congers	41.14912	-73.94637	27.4
+place	NY	copiague	40.67036	-73.39276	31.5
+place	NY	coram	40.88124	-73.00588	51.9
+place	NY	cornwall	41.41419	-74.06129	45.8
+place	NY	cornwall on hudson	41.43352	-74.01515	47.0
+place	NY	cortlandt	41.25166	-73.90686	34.6
+place	NY	cove neck	40.88578	-73.49730	27.0
+place	NY	cragsmoor	41.66548	-74.39117	66.4
+place	NY	crawford	41.57141	-74.31570	59.1
+place	NY	crompond	41.29527	-73.83996	38.1
+place	NY	croton on hudson	41.20965	-73.90115	31.8
+place	NY	crown heights	41.64165	-73.92866	61.4
+place	NY	crugers	41.23134	-73.92581	33.1
+place	NY	deer park	40.76144	-73.32174	34.7
+place	NY	deerpark	41.45034	-74.66861	59.9
+place	NY	dix hills	40.80332	-73.33746	34.0
+place	NY	dobbs ferry	41.00999	-73.86864	18.7
+place	NY	dover	41.67914	-73.56876	67.5
+place	NY	dover plains	41.73927	-73.57301	71.3
+place	NY	east atlantic beach	40.58558	-73.71220	18.4
+place	NY	east farmingdale	40.73666	-73.41137	30.0
+place	NY	east fishkill	41.55716	-73.78020	56.5
+place	NY	east hills	40.79584	-73.62918	18.8
+place	NY	east islip	40.72625	-73.18735	41.7
+place	NY	east massapequa	40.67624	-73.43706	29.1
+place	NY	east meadow	40.72011	-73.55886	22.4
+place	NY	east moriches	40.80877	-72.75660	64.3
+place	NY	east northport	40.87913	-73.32324	35.6
+place	NY	east norwich	40.84952	-73.52885	24.7
+place	NY	east patchogue	40.77003	-72.98177	52.5
+place	NY	east quogue	40.84585	-72.57535	73.9
+place	NY	east rockaway	40.64380	-73.66713	18.3
+place	NY	east setauket	40.92097	-73.09371	47.9
+place	NY	east shoreham	40.95023	-72.87535	59.5
+place	NY	east williston	40.76085	-73.63361	18.3
+place	NY	eastchester	40.95307	-73.81332	16.4
+place	NY	eastport	40.83508	-72.73505	65.6
+place	NY	eatons neck	40.93097	-73.40177	32.8
+place	NY	eldred	41.52680	-74.87883	70.8
+place	NY	ellenville	41.70474	-74.36219	68.6
+place	NY	elmont	40.69918	-73.70617	15.0
+place	NY	elmsford	41.05411	-73.81432	22.5
+place	NY	elwood	40.84620	-73.33887	34.3
+place	NY	esopus	41.83333	-73.98538	74.6
+place	NY	fairview	41.04419	-73.79595	-1.0
+place	NY	fallsburg	41.73692	-74.60378	75.2
+place	NY	farmingdale	40.73281	-73.44676	28.2
+place	NY	farmingville	40.83898	-73.04046	49.7
+place	NY	fire island	40.63710	-73.20331	41.7
+place	NY	firthcliffe	41.44205	-74.03307	47.6
+place	NY	fishkill	41.51551	-73.92376	52.7
+place	NY	flanders	40.88876	-72.60424	72.7
+place	NY	floral park	40.72195	-73.70282	14.9
+place	NY	florida	41.33064	-74.35420	44.3
+place	NY	flower hill	40.80750	-73.67557	16.6
+place	NY	forestburgh	41.56178	-74.70971	67.4
+place	NY	fort montgomery	41.34287	-73.98718	40.7
+place	NY	fort salonga	40.91141	-73.29559	37.6
+place	NY	franklin square	40.70019	-73.67748	16.5
+place	NY	freedom plains	41.66537	-73.79862	63.7
+place	NY	freeport	40.65085	-73.58458	22.1
+place	NY	garden	40.72576	-73.64540	17.8
+place	NY	garden city park	40.74293	-73.66331	16.8
+place	NY	garden city south	40.71215	-73.66048	17.2
+place	NY	gardiner	41.67952	-74.14790	64.5
+place	NY	gardnertown	41.53957	-74.05722	54.4
+place	NY	gilgo	40.63615	-73.38377	32.5
+place	NY	glen cove	40.88476	-73.64478	19.9
+place	NY	glen head	40.84492	-73.61802	20.1
+place	NY	glenwood landing	40.82945	-73.63774	18.8
+place	NY	golden s bridge	41.29017	-73.67042	40.5
+place	NY	gordon heights	40.86365	-72.96209	54.0
+place	NY	goshen	41.38116	-74.35249	47.4
+place	NY	grand view on hudson	41.06289	-73.92090	21.6
+place	NY	great neck	40.80237	-73.73310	13.5
+place	NY	great neck estates	40.78648	-73.74017	13.0
+place	NY	great neck gardens	40.79695	-73.72246	14.0
+place	NY	great neck plaza	40.78691	-73.72616	13.7
+place	NY	great river	40.71345	-73.17604	42.4
+place	NY	greenburgh	41.02950	-73.84269	20.4
+place	NY	greenlawn	40.86351	-73.36575	33.2
+place	NY	greenvale	40.81196	-73.62633	19.1
+place	NY	greenville	41.37375	-74.59820	-1.0
+place	NY	greenwood lake	41.22110	-74.28758	35.9
+place	NY	halesite	40.88628	-73.41251	31.2
+place	NY	hampton bays	40.86465	-72.51810	77.0
+place	NY	hamptonburgh	41.44933	-74.24475	49.9
+place	NY	harbor hills	40.78859	-73.74902	12.5
+place	NY	harbor isle	40.60251	-73.66472	19.7
+place	NY	harriman	41.30906	-74.14409	39.2
+place	NY	harrison	41.02354	-73.71928	23.2
+place	NY	hartsdale	41.01543	-73.80364	20.4
+place	NY	hastings on hudson	40.98804	-73.88124	17.0
+place	NY	hauppauge	40.82235	-73.21070	40.7
+place	NY	haverstraw	41.17824	-73.94333	29.4
+place	NY	haviland	41.76462	-73.89793	70.0
+place	NY	hawthorne	41.10343	-73.79691	26.0
+place	NY	head of the harbor	40.89766	-73.16154	44.1
+place	NY	hempstead	40.70437	-73.61944	19.4
+place	NY	heritage hills	41.33966	-73.70068	43.1
+place	NY	herricks	40.75668	-73.66349	16.8
+place	NY	hewlett	40.64200	-73.69439	17.0
+place	NY	hewlett bay park	40.63512	-73.69582	17.2
+place	NY	hewlett harbor	40.63362	-73.68590	17.7
+place	NY	hewlett neck	40.62476	-73.69708	17.5
+place	NY	hicksville	40.76414	-73.52481	24.0
+place	NY	high falls	41.82550	-74.12025	74.4
+place	NY	highland	41.72150	-73.96211	66.9
+place	NY	highland falls	41.36456	-73.96892	42.2
+place	NY	highlands	41.36986	-74.00589	42.6
+place	NY	hillburn	41.12718	-74.17050	27.6
+place	NY	hillcrest	41.12981	-74.03501	26.1
+place	NY	hillside lake	41.61576	-73.79697	60.3
+place	NY	holbrook	40.79437	-73.07002	47.9
+place	NY	holtsville	40.81237	-73.04465	49.3
+place	NY	hopewell junction	41.58019	-73.81164	57.8
+place	NY	huntington	40.87539	-73.40576	31.4
+place	NY	huntington bay	40.90356	-73.41213	31.6
+place	NY	huntington station	40.84449	-73.40481	30.9
+place	NY	hurley	41.91021	-74.06225	80.0
+place	NY	hurleyville	41.74186	-74.67536	77.1
+place	NY	hyde park	41.78361	-73.93470	71.2
+place	NY	inwood	40.62135	-73.75699	15.0
+place	NY	irvington	41.03426	-73.86703	20.3
+place	NY	island park	40.60522	-73.65530	20.1
+place	NY	islandia	40.80686	-73.17108	42.7
+place	NY	islip	40.73032	-73.21611	40.2
+place	NY	islip terrace	40.75027	-73.18689	41.7
+place	NY	jamesport	40.96097	-72.58317	74.6
+place	NY	jefferson valley yorktown	41.31867	-73.79986	40.2
+place	NY	jericho	40.78745	-73.54161	23.3
+place	NY	kaser	41.12126	-74.06857	25.8
+place	NY	katonah	41.25507	-73.68519	38.0
+place	NY	kauneonga lake	41.68926	-74.83310	78.2
+place	NY	kensington	40.79308	-73.72224	14.0
+place	NY	kent	41.45762	-73.72461	50.5
+place	NY	kerhonkson	41.78264	-74.27542	72.7
+place	NY	kiamesha lake	41.68077	-74.66863	73.3
+place	NY	kings park	40.88696	-73.24557	39.7
+place	NY	kings point	40.81789	-73.73932	13.5
+place	NY	kiryas joel	41.34067	-74.16727	41.6
+place	NY	lagrange	41.68493	-73.79575	65.1
+place	NY	lake carmel	41.46275	-73.66333	51.7
+place	NY	lake grove	40.85782	-73.11684	45.9
+place	NY	lake mohegan	41.31880	-73.84806	39.7
+place	NY	lake ronkonkoma	40.83032	-73.11330	45.9
+place	NY	lake success	40.76388	-73.71111	14.3
+place	NY	lakeview	40.67773	-73.64972	18.3
+place	NY	larchmont	40.92596	-73.75196	17.0
+place	NY	lattingtown	40.89464	-73.59534	22.5
+place	NY	laurel	40.97292	-72.55453	76.2
+place	NY	laurel hollow	40.85670	-73.47754	27.4
+place	NY	lawrence	40.60292	-73.71443	17.6
+place	NY	levittown	40.72399	-73.51271	24.8
+place	NY	lewisboro	41.26614	-73.58830	41.0
+place	NY	lido beach	40.58910	-73.60432	22.9
+place	NY	lincolndale	41.33532	-73.72670	42.3
+place	NY	lindenhurst	40.68575	-73.37159	32.4
+place	NY	lloyd	41.71390	-73.99509	66.3
+place	NY	lloyd harbor	40.92150	-73.44339	30.5
+place	NY	loch sheldrake	41.77522	-74.65965	78.8
+place	NY	locust valley	40.87808	-73.58933	22.3
+place	NY	long beach	40.58584	-73.66540	20.3
+place	NY	lumberland	41.49242	-74.81222	66.8
+place	NY	lynbrook	40.65788	-73.67420	17.5
+place	NY	macdonnell heights	41.71654	-73.86061	66.8
+place	NY	mahopac	41.36973	-73.74069	44.4
+place	NY	malverne	40.67454	-73.67210	17.2
+place	NY	malverne park oaks	40.68165	-73.66441	17.5
+place	NY	mamakating	41.58664	-74.49523	63.4
+place	NY	mamaroneck	40.92163	-73.74389	17.1
+place	NY	manhasset	40.78498	-73.69488	15.3
+place	NY	manhasset hills	40.75914	-73.68087	15.9
+place	NY	manhattan	40.77664	-73.97019	1.7
+place	NY	manorhaven	40.83885	-73.71082	15.4
+place	NY	manorville	40.86233	-72.78752	63.0
+place	NY	marbletown	41.87389	-74.16415	77.9
+place	NY	marist college	41.72223	-73.93334	67.0
+place	NY	marlboro	41.60381	-73.97715	58.7
+place	NY	marlborough	41.63629	-73.98710	61.0
+place	NY	massapequa	40.66830	-73.47151	27.5
+place	NY	massapequa park	40.68091	-73.44969	28.4
+place	NY	mastic	40.80965	-72.84799	59.6
+place	NY	mastic beach	40.76572	-72.83672	60.0
+place	NY	matinecock	40.85935	-73.58047	22.3
+place	NY	mattituck	41.00730	-72.54352	77.3
+place	NY	maybrook	41.48833	-74.21350	52.1
+place	NY	mechanicstown	41.44764	-74.39214	52.4
+place	NY	medford	40.82198	-72.98592	52.4
+place	NY	melville	40.78236	-73.40882	30.2
+place	NY	merrick	40.65317	-73.55201	23.7
+place	NY	merritt park	41.53848	-73.87239	54.5
+place	NY	middle island	40.89251	-72.95118	54.8
+place	NY	middletown	41.44492	-74.42357	52.9
+place	NY	mill neck	40.88213	-73.55897	23.9
+place	NY	millbrook	41.78486	-73.69209	72.8
+place	NY	miller place	40.94311	-72.99334	53.4
+place	NY	millwood	41.20275	-73.79305	32.6
+place	NY	milton	41.65622	-73.96962	62.3
+place	NY	mineola	40.74703	-73.63936	18.0
+place	NY	minisink	41.32408	-74.54118	48.9
+place	NY	mongaup valley	41.68033	-74.77989	76.2
+place	NY	monroe	41.30415	-74.19515	39.6
+place	NY	monsey	41.10948	-74.07697	25.0
+place	NY	montebello	41.13079	-74.11008	26.9
+place	NY	montgomery	41.52127	-74.23866	54.6
+place	NY	monticello	41.65253	-74.68776	72.1
+place	NY	montrose	41.23890	-73.94384	33.6
+place	NY	moriches	40.80541	-72.82699	60.6
+place	NY	mount hope	41.45632	-74.52697	56.2
+place	NY	mount ivy	41.19267	-74.02958	30.4
+place	NY	mount kisco	41.20170	-73.72826	33.7
+place	NY	mount pleasant	41.11239	-73.81567	26.3
+place	NY	mount sinai	40.94178	-73.02024	52.0
+place	NY	mount vernon	40.91311	-73.82932	13.6
+place	NY	mountain dale	41.69125	-74.52058	70.5
+place	NY	mountain lodge park	41.38653	-74.14176	44.5
+place	NY	munsey park	40.79899	-73.67985	16.2
+place	NY	muttontown	40.82539	-73.53634	23.9
+place	NY	myers corner	41.58448	-73.88366	57.6
+place	NY	nanuet	41.09548	-74.01588	23.7
+place	NY	napanoch	41.75262	-74.37186	71.9
+place	NY	nelsonville	41.42947	-73.94991	46.7
+place	NY	nesconset	40.84685	-73.15201	44.0
+place	NY	new	41.15221	-73.99043	27.5
+place	NY	new cassel	40.76020	-73.56493	21.9
+place	NY	new castle	41.18253	-73.77285	31.6
+place	NY	new hackensack	41.61962	-73.86001	60.2
+place	NY	new hamburg	41.58858	-73.94120	57.7
+place	NY	new hempstead	41.14571	-74.05103	27.3
+place	NY	new hyde park	40.73227	-73.68586	15.7
+place	NY	new paltz	41.74994	-74.07974	69.0
+place	NY	new rochelle	40.92324	-73.77934	15.8
+place	NY	new square	41.14102	-74.02936	26.8
+place	NY	new windsor	41.47462	-74.11089	50.2
+place	NY	new york	40.66271	-73.93868	6.7
+place	NY	newburgh	41.50325	-74.01964	51.8
+place	NY	nissequogue	40.90272	-73.18625	43.0
+place	NY	north amityville	40.70052	-73.41188	30.2
+place	NY	north babylon	40.73145	-73.32493	34.5
+place	NY	north bay shore	40.76019	-73.26167	37.8
+place	NY	north bellmore	40.69035	-73.53902	23.7
+place	NY	north bellport	40.78682	-72.94568	54.4
+place	NY	north castle	41.13632	-73.69050	30.5
+place	NY	north great river	40.75616	-73.16306	43.0
+place	NY	north hempstead	40.80336	-73.67840	16.3
+place	NY	north hills	40.77645	-73.67785	16.1
+place	NY	north lindenhurst	40.70722	-73.38597	31.5
+place	NY	north lynbrook	40.66856	-73.67359	17.3
+place	NY	north massapequa	40.70301	-73.46912	27.2
+place	NY	north merrick	40.68837	-73.56058	22.6
+place	NY	north new hyde park	40.74575	-73.68778	15.5
+place	NY	north patchogue	40.78403	-73.02389	50.3
+place	NY	north salem	41.33371	-73.61446	44.4
+place	NY	north valley stream	40.68426	-73.70808	15.2
+place	NY	north wantagh	40.69388	-73.51636	24.8
+place	NY	northampton	40.87516	-72.68408	68.5
+place	NY	northport	40.90405	-73.34497	35.0
+place	NY	northville	40.97557	-72.63025	72.4
+place	NY	nyack	41.09295	-73.91524	23.7
+place	NY	oak beach	40.63858	-73.27648	37.9
+place	NY	oakdale	40.73778	-73.13470	44.5
+place	NY	ocean beach	40.64629	-73.15652	44.0
+place	NY	oceanside	40.63302	-73.63770	20.0
+place	NY	old bethpage	40.75082	-73.45840	27.5
+place	NY	old brookville	40.83647	-73.60511	20.6
+place	NY	old field	40.96667	-73.13104	46.9
+place	NY	old westbury	40.78654	-73.59751	20.3
+place	NY	orange lake	41.53638	-74.09819	54.4
+place	NY	orangeburg	41.04873	-73.94076	20.5
+place	NY	orangetown	41.05369	-73.94809	20.8
+place	NY	ossining	41.15349	-73.87059	28.2
+place	NY	otisville	41.47144	-74.53971	57.4
+place	NY	oyster bay	40.86806	-73.53105	25.0
+place	NY	oyster bay cove	40.86050	-73.50538	26.1
+place	NY	palm tree	41.34067	-74.16727	41.6
+place	NY	patchogue	40.76371	-73.01977	50.5
+place	NY	patterson	41.48416	-73.58779	54.5
+place	NY	pawling	41.56361	-73.59934	59.4
+place	NY	peach lake	41.37054	-73.57694	47.6
+place	NY	pearl river	41.06156	-74.00783	21.3
+place	NY	peekskill	41.28740	-73.92360	37.0
+place	NY	pelham	40.90046	-73.80714	13.7
+place	NY	pelham manor	40.89307	-73.80593	13.4
+place	NY	philipstown	41.41237	-73.92136	45.6
+place	NY	piermont	41.04185	-73.91083	20.3
+place	NY	pine bush	41.60954	-74.29652	61.3
+place	NY	plainedge	40.72401	-73.47699	26.6
+place	NY	plainview	40.78177	-73.47312	26.8
+place	NY	plandome	40.80658	-73.70163	15.2
+place	NY	plandome heights	40.80207	-73.70490	15.0
+place	NY	plandome manor	40.81291	-73.69870	15.5
+place	NY	plattekill	41.61979	-74.05860	59.9
+place	NY	pleasant valley	41.74626	-73.82629	69.0
+place	NY	pleasantville	41.13401	-73.78415	28.3
+place	NY	point lookout	40.59063	-73.57941	24.0
+place	NY	pomona	41.18915	-74.05425	30.3
+place	NY	poospatuck reservation	40.78891	-72.83257	60.3
+place	NY	poquott	40.95304	-73.09088	48.7
+place	NY	port chester	41.00470	-73.66718	24.0
+place	NY	port ewen	41.90416	-73.97724	79.5
+place	NY	port jefferson	40.94218	-73.05280	50.4
+place	NY	port jefferson station	40.92594	-73.06519	49.5
+place	NY	port jervis	41.37802	-74.69080	56.7
+place	NY	port washington	40.82745	-73.68001	16.7
+place	NY	port washington north	40.84305	-73.70006	16.1
+place	NY	poughkeepsie	41.66710	-73.91070	63.2
+place	NY	pound ridge	41.21238	-73.58385	37.9
+place	NY	putnam lake	41.47427	-73.55049	54.6
+place	NY	putnam valley	41.39536	-73.83905	45.0
+place	NY	queens	40.65466	-73.84121	10.2
+place	NY	quiogue	40.81970	-72.62815	71.1
+place	NY	quogue	40.82141	-72.59890	72.6
+place	NY	ramapo	41.14077	-74.10498	27.5
+place	NY	red oaks mill	41.65096	-73.87344	62.2
+place	NY	remsenburg speonk	40.81623	-72.70576	67.0
+place	NY	ridge	40.90381	-72.88588	58.3
+place	NY	rifton	41.82967	-74.03795	74.4
+place	NY	riverhead	40.97404	-72.71472	68.0
+place	NY	riverside	40.90509	-72.67172	69.4
+place	NY	rochester	41.81298	-74.27065	74.7
+place	NY	rock hill	41.61888	-74.58982	67.6
+place	NY	rockville centre	40.66402	-73.63805	19.2
+place	NY	rocky point	40.93982	-72.93630	56.2
+place	NY	ronkonkoma	40.80353	-73.12455	45.1
+place	NY	roosevelt	40.67942	-73.58337	21.6
+place	NY	rosendale	41.84709	-74.07954	75.7
+place	NY	roslyn	40.79982	-73.65042	17.7
+place	NY	roslyn estates	40.79367	-73.66122	17.1
+place	NY	roslyn harbor	40.81123	-73.64058	18.4
+place	NY	roslyn heights	40.77875	-73.63959	18.1
+place	NY	russell gardens	40.78089	-73.72545	13.7
+place	NY	rye	40.94474	-73.68637	20.4
+place	NY	rye brook	41.03000	-73.68635	24.6
+place	NY	saddle rock	40.79438	-73.74928	12.6
+place	NY	saddle rock estates	40.79395	-73.74150	13.0
+place	NY	saint james	40.87640	-73.15210	44.3
+place	NY	salisbury	40.74582	-73.56033	22.2
+place	NY	salisbury mills	41.43232	-74.10627	47.3
+place	NY	salt point	41.80780	-73.78802	73.5
+place	NY	saltaire	40.63807	-73.19472	42.1
+place	NY	sands point	40.85343	-73.70359	16.2
+place	NY	sayville	40.74759	-73.08523	47.0
+place	NY	scarsdale	40.99361	-73.77720	19.8
+place	NY	scotchtown	41.47619	-74.36536	53.7
+place	NY	scotts corners	41.18888	-73.55607	37.4
+place	NY	sea cliff	40.84616	-73.65043	18.6
+place	NY	seaford	40.66624	-73.49264	26.4
+place	NY	searingtown	40.77047	-73.66034	17.0
+place	NY	selden	40.87144	-73.04662	49.7
+place	NY	setauket	40.94886	-73.11508	47.4
+place	NY	shawangunk	41.63231	-74.26578	62.4
+place	NY	shenorock	41.33096	-73.74060	41.8
+place	NY	shirley	40.79360	-72.87591	58.0
+place	NY	shoreham	40.95710	-72.90705	58.0
+place	NY	shorehaven	41.56070	-73.66413	58.2
+place	NY	shrub oak	41.32733	-73.82989	40.4
+place	NY	sleepy hollow	41.09751	-73.86964	24.5
+place	NY	sloatsburg	41.16205	-74.19087	30.2
+place	NY	smallwood	41.66032	-74.81422	76.1
+place	NY	smithtown	40.85748	-73.21667	40.8
+place	NY	somers	41.30435	-73.72261	40.4
+place	NY	sound beach	40.96286	-72.97076	54.9
+place	NY	south blooming grove	41.37369	-74.16703	43.9
+place	NY	south fallsburg	41.70387	-74.63256	73.8
+place	NY	south farmingdale	40.71689	-73.44861	28.1
+place	NY	south floral park	40.71351	-73.70044	15.1
+place	NY	south hempstead	40.68134	-73.62333	19.5
+place	NY	south huntington	40.82250	-73.39216	31.3
+place	NY	south valley stream	40.65579	-73.71854	15.5
+place	NY	southeast	41.40819	-73.60078	49.4
+place	NY	spackenkill	41.65401	-73.91137	62.3
+place	NY	sparkill	41.02891	-73.93328	19.2
+place	NY	sparrow bush	41.40088	-74.70793	58.5
+place	NY	spring valley	41.11457	-74.04871	25.1
+place	NY	staatsburg	41.85326	-73.92223	76.0
+place	NY	staten island	40.56126	-74.13990	15.6
+place	NY	stewart manor	40.72012	-73.68541	15.8
+place	NY	stone ridge	41.84672	-74.15455	76.0
+place	NY	stony brook	40.90780	-73.12748	46.0
+place	NY	stony brook university	40.90981	-73.12170	46.3
+place	NY	stony point	41.22938	-73.99765	32.9
+place	NY	suffern	41.11198	-74.14138	26.1
+place	NY	syosset	40.81568	-73.50203	25.6
+place	NY	tappan	41.02554	-73.95140	18.8
+place	NY	tarrytown	41.06520	-73.86626	22.4
+place	NY	terryville	40.90926	-73.04866	50.1
+place	NY	thiells	41.20444	-74.01266	31.2
+place	NY	thomaston	40.78752	-73.71516	14.3
+place	NY	thompson	41.64684	-74.67703	71.4
+place	NY	thornwood	41.11837	-73.77948	27.3
+place	NY	tillson	41.83077	-74.07243	74.5
+place	NY	titusville	41.66585	-73.86748	63.3
+place	NY	tuckahoe	40.95315	-73.82294	16.1
+place	NY	tusten	41.57031	-74.99530	77.1
+place	NY	tuxedo	41.24201	-74.17169	35.1
+place	NY	tuxedo park	41.19702	-74.21039	32.8
+place	NY	union vale	41.69839	-73.69547	67.0
+place	NY	uniondale	40.71759	-73.59466	20.5
+place	NY	unionville	41.30152	-74.56218	48.4
+place	NY	university gardens	40.77509	-73.72792	13.5
+place	NY	upper brookville	40.84750	-73.56290	23.0
+place	NY	upper nyack	41.12095	-73.91078	25.6
+place	NY	vails gate	41.45892	-74.05325	48.8
+place	NY	valhalla	41.07753	-73.77792	24.8
+place	NY	valley cottage	41.11549	-73.94353	25.1
+place	NY	valley stream	40.66475	-73.70490	15.9
+place	NY	vassar college	41.68708	-73.89230	64.6
+place	NY	verplanck	41.25425	-73.96115	34.6
+place	NY	village of the branch	40.85337	-73.18223	42.5
+place	NY	viola	41.12613	-74.08342	26.2
+place	NY	wading river	40.95358	-72.81493	62.6
+place	NY	walden	41.55995	-74.18824	56.7
+place	NY	walker valley	41.64241	-74.37093	64.6
+place	NY	wallkill	41.48936	-74.40049	55.2
+place	NY	walton park	41.31397	-74.22508	40.7
+place	NY	wantagh	40.66786	-73.51046	25.5
+place	NY	wappinger	41.58744	-73.89107	57.8
+place	NY	wappingers falls	41.59816	-73.91694	58.4
+place	NY	warwick	41.25524	-74.35472	39.7
+place	NY	washington	41.79148	-73.67717	73.4
+place	NY	washington heights	41.47427	-74.41152	54.5
+place	NY	washingtonville	41.42848	-74.15857	47.5
+place	NY	wassaic	41.80645	-73.55931	76.0
+place	NY	watchtower	41.63703	-74.26255	62.7
+place	NY	wawarsing	41.74687	-74.41957	72.2
+place	NY	wawayanda	41.38293	-74.46769	50.2
+place	NY	wesley hills	41.15758	-74.07901	28.3
+place	NY	west babylon	40.71242	-73.35973	32.8
+place	NY	west bay shore	40.70167	-73.26011	38.1
+place	NY	west hampton dunes	40.77877	-72.70673	66.9
+place	NY	west haverstraw	41.20631	-73.98678	31.3
+place	NY	west hempstead	40.69582	-73.65045	17.9
+place	NY	west hills	40.81994	-73.43392	29.1
+place	NY	west islip	40.70286	-73.29553	36.2
+place	NY	west nyack	41.09114	-73.96883	23.3
+place	NY	west point	41.36073	-74.01975	42.0
+place	NY	west sayville	40.72974	-73.10520	46.0
+place	NY	westbury	40.75988	-73.58919	20.7
+place	NY	westhampton	40.84678	-72.65992	69.5
+place	NY	westhampton beach	40.80697	-72.64507	70.1
+place	NY	wheatley heights	40.76241	-73.37056	32.1
+place	NY	white lake	41.68077	-74.83838	77.9
+place	NY	white plains	41.02380	-73.75105	22.3
+place	NY	williston park	40.75876	-73.64659	17.7
+place	NY	wingdale	41.63546	-73.56994	64.6
+place	NY	woodbourne	41.76106	-74.59772	76.5
+place	NY	woodbury	40.82021	-73.47245	27.1
+place	NY	woodmere	40.63736	-73.72119	16.0
+place	NY	woodridge	41.71840	-74.57997	73.5
+place	NY	woodsburgh	40.62120	-73.70622	17.2
+place	NY	wurtsboro	41.57609	-74.48565	62.5
+place	NY	wurtsboro hills	41.59596	-74.51014	64.3
+place	NY	wyandanch	40.74914	-73.36352	32.5
+place	NY	yaphank	40.83101	-72.93165	55.3
+place	NY	yonkers	40.94586	-73.86745	14.6
+place	NY	yorktown	41.26986	-73.81787	36.7
+place	NY	yorktown heights	41.27059	-73.77471	37.3
+place	PA	abington	40.11359	-75.11424	74.1
+place	PA	ackermanville	40.83404	-75.22647	65.2
+place	PA	allen	40.70833	-75.48845	78.8
+place	PA	allentown	40.59365	-75.47839	79.1
+place	PA	ambler	40.15639	-75.22153	77.1
+place	PA	andalusia	40.06827	-74.97215	70.3
+place	PA	arcadia university	40.09155	-75.16524	77.2
+place	PA	arlington heights	41.00006	-75.20827	66.2
+place	PA	bangor	40.86797	-75.20848	64.5
+place	PA	barrett	41.20763	-75.23873	72.6
+place	PA	bath	40.72919	-75.39059	73.7
+place	PA	bedminster	40.42661	-75.18823	67.1
+place	PA	belfast	40.78213	-75.27430	67.5
+place	PA	bensalem	40.10620	-74.94369	67.5
+place	PA	bethlehem	40.66436	-75.31403	69.9
+place	PA	birchwood lakes	41.25091	-74.91073	59.3
+place	PA	blooming glen	40.36807	-75.24048	71.1
+place	PA	blooming grove	41.35829	-75.09851	71.5
+place	PA	blue bell	40.14735	-75.26868	79.5
+place	PA	bridgeton	40.55284	-75.12172	61.2
+place	PA	bristol	40.12364	-74.86738	63.7
+place	PA	brittany farms the highlands	40.26851	-75.21664	72.9
+place	PA	brodheadsville	40.92845	-75.40185	75.1
+place	PA	bryn athyn	40.14107	-75.06740	71.0
+place	PA	buckingham	40.31565	-75.06372	64.3
+place	PA	bushkill	40.79819	-75.32876	70.4
+place	PA	catasauqua	40.65383	-75.46104	77.7
+place	PA	chalfont	40.28898	-75.20959	71.9
+place	PA	chapman	40.75995	-75.40056	74.1
+place	PA	cheltenham	40.06312	-75.09345	75.4
+place	PA	chestnut hill	40.72279	-75.20723	64.1
+place	PA	chestnuthill	40.95532	-75.42024	76.3
+place	PA	churchville	40.19451	-75.00177	66.0
+place	PA	conashaugh lakes	41.30404	-74.99254	64.9
+place	PA	coopersburg	40.51037	-75.39192	75.7
+place	PA	coplay	40.67071	-75.49555	79.4
+place	PA	cornwells heights	40.07706	-74.95165	69.1
+place	PA	croydon	40.09035	-74.89668	66.4
+place	PA	delaware	41.23746	-74.92780	59.5
+place	PA	delaware water gap	40.96787	-75.13384	61.9
+place	PA	desales university	40.53822	-75.37811	74.6
+place	PA	dingman	41.32285	-74.92722	62.9
+place	PA	doylestown	40.31420	-75.12770	67.3
+place	PA	dublin	40.37692	-75.20595	69.2
+place	PA	durham	40.57333	-75.21760	65.8
+place	PA	east allen	40.70953	-75.42631	75.6
+place	PA	east bangor	40.88031	-75.18639	63.5
+place	PA	east rockhill	40.40863	-75.29021	72.6
+place	PA	east stroudsburg	41.00488	-75.17146	64.4
+place	PA	eastlawn gardens	40.74805	-75.28468	68.1
+place	PA	easton	40.68597	-75.21855	64.8
+place	PA	eddington	40.08649	-74.94453	68.4
+place	PA	effort	40.94155	-75.43768	77.1
+place	PA	eldred	40.85844	-75.44648	76.8
+place	PA	elkins park	40.07747	-75.12802	76.2
+place	PA	emerald lakes	41.08410	-75.41373	78.1
+place	PA	fairless hills	40.17767	-74.85096	60.5
+place	PA	falls	40.17932	-74.78725	58.0
+place	PA	fawn lake forest	41.51421	-75.05440	76.6
+place	PA	feasterville	40.15400	-74.99156	67.3
+place	PA	flourtown	40.10520	-75.20688	78.4
+place	PA	forks	40.73465	-75.22584	65.0
+place	PA	fort washington	40.14076	-75.19258	76.4
+place	PA	fountain hill	40.60281	-75.39608	74.7
+place	PA	franconia	40.30412	-75.35859	78.6
+place	PA	freemansburg	40.62801	-75.33994	71.6
+place	PA	fullerton	40.63071	-75.48015	78.8
+place	PA	glendon	40.65758	-75.23999	66.1
+place	PA	glenside	40.10325	-75.15188	76.1
+place	PA	gold key lake	41.31426	-74.94351	63.2
+place	PA	greene	41.30457	-75.24555	76.0
+place	PA	hamilton	40.93675	-75.27935	68.9
+place	PA	hanover	40.66713	-75.39615	74.2
+place	PA	hatboro	40.17744	-75.10550	71.2
+place	PA	hatfield	40.27716	-75.28958	76.1
+place	PA	hawley	41.47595	-75.17596	79.6
+place	PA	haycock	40.47210	-75.24272	68.8
+place	PA	hellertown	40.58135	-75.33791	72.0
+place	PA	hemlock farms	41.31576	-75.04982	67.8
+place	PA	hilltown	40.34283	-75.25278	72.4
+place	PA	hokendauqua	40.65845	-75.49522	79.4
+place	PA	horsham	40.18254	-75.13866	72.4
+place	PA	hulmeville	40.14328	-74.90694	64.3
+place	PA	ivyland	40.20796	-75.07349	68.6
+place	PA	jackson	41.00683	-75.35609	73.8
+place	PA	jenkintown	40.09630	-75.12975	75.5
+place	PA	kulpsville	40.24394	-75.34070	79.5
+place	PA	lackawaxen	41.49390	-75.06604	76.1
+place	PA	langhorne	40.17745	-74.92342	63.4
+place	PA	langhorne manor	40.16596	-74.91825	63.7
+place	PA	lansdale	40.24165	-75.28121	76.8
+place	PA	lehman	41.15267	-74.99245	59.4
+place	PA	levittown	40.15234	-74.85234	61.7
+place	PA	lower gwynedd	40.18880	-75.23840	76.6
+place	PA	lower makefield	40.23162	-74.85558	58.3
+place	PA	lower moreland	40.12061	-75.07493	72.2
+place	PA	lower mount bethel	40.79954	-75.15918	61.6
+place	PA	lower nazareth	40.70582	-75.32261	70.2
+place	PA	lower saucon	40.59158	-75.30435	70.1
+place	PA	lower southampton	40.15481	-74.98965	67.2
+place	PA	maple glen	40.17776	-75.17924	74.4
+place	PA	martins creek	40.78271	-75.19021	63.2
+place	PA	masthope	41.51657	-75.02536	75.6
+place	PA	matamoras	41.36660	-74.69967	56.4
+place	PA	mckinley	40.08401	-75.11068	75.2
+place	PA	melrose park	40.06390	-75.12750	76.8
+place	PA	middle smithfield	41.09657	-75.11112	63.4
+place	PA	middletown	40.17951	-74.90686	62.7
+place	PA	milford	41.32366	-74.80102	58.0
+place	PA	milford square	40.43318	-75.40502	77.8
+place	PA	montgomery	40.24405	-75.23409	74.5
+place	PA	montgomeryville	40.25023	-75.24051	74.6
+place	PA	moore	40.78041	-75.42143	75.2
+place	PA	morgan hill	40.66651	-75.20404	64.2
+place	PA	morrisville	40.20764	-74.78027	56.4
+place	PA	mount bethel	40.89959	-75.11274	59.9
+place	PA	mount pocono	41.12249	-75.35777	76.1
+place	PA	mountainhome	41.17793	-75.26325	72.9
+place	PA	nazareth	40.73996	-75.31262	69.6
+place	PA	new britain	40.29955	-75.17809	70.1
+place	PA	new hope	40.36136	-74.95680	57.8
+place	PA	newtown	40.24451	-74.93849	61.3
+place	PA	newtown grant	40.26053	-74.94893	61.1
+place	PA	nockamixon	40.51857	-75.17417	64.5
+place	PA	north catasauqua	40.66357	-75.47388	78.3
+place	PA	north wales	40.21117	-75.27444	77.5
+place	PA	northampton	40.21032	-75.00034	65.3
+place	PA	oak lane	40.05618	-75.11465	76.6
+place	PA	old orchard	40.65749	-75.26091	67.2
+place	PA	oreland	40.11497	-75.18040	76.9
+place	PA	palmer	40.70121	-75.26198	67.0
+place	PA	palmer heights	40.68908	-75.26763	67.4
+place	PA	palmyra	41.39700	-75.21793	78.1
+place	PA	paradise	41.11111	-75.27867	71.9
+place	PA	parkland	40.15965	-74.93162	64.6
+place	PA	pen argyl	40.86779	-75.25386	66.9
+place	PA	penn estates	41.03345	-75.23997	68.4
+place	PA	penndel	40.15517	-74.91465	64.1
+place	PA	perkasie	40.37174	-75.29277	73.6
+place	PA	philadelphia	40.00938	-75.13335	79.4
+place	PA	pine ridge	41.14401	-74.98701	58.9
+place	PA	plainfield	40.81878	-75.26048	66.9
+place	PA	plumstead	40.38377	-75.11562	64.7
+place	PA	plumsteadville	40.38461	-75.13929	65.8
+place	PA	pocono	41.05324	-75.30766	72.1
+place	PA	pocono mountain lake estates	41.15533	-74.96506	58.2
+place	PA	pocono ranch lands	41.17165	-74.95129	58.1
+place	PA	pocono woodland lakes	41.32362	-74.89077	61.5
+place	PA	porter	41.21844	-75.07362	65.3
+place	PA	portland	40.92208	-75.09834	59.4
+place	PA	price	41.11292	-75.21967	69.1
+place	PA	quakertown	40.43968	-75.34577	74.7
+place	PA	raubsville	40.62555	-75.20574	64.6
+place	PA	richboro	40.22541	-74.99296	64.4
+place	PA	richland	40.45918	-75.34743	74.4
+place	PA	richlandtown	40.47253	-75.32116	72.8
+place	PA	riegelsville	40.59542	-75.19748	64.5
+place	PA	rockledge	40.08230	-75.08978	74.4
+place	PA	roseto	40.87817	-75.22034	65.2
+place	PA	roslyn	40.13114	-75.13743	74.4
+place	PA	ross	40.87794	-75.36130	72.5
+place	PA	salford	40.33706	-75.39771	79.6
+place	PA	salisbury	40.59697	-75.42961	76.5
+place	PA	saw creek	41.11948	-75.04627	60.9
+place	PA	saylorsburg	40.89904	-75.31675	70.4
+place	PA	sellersville	40.36054	-75.30687	74.6
+place	PA	shohola	41.41925	-74.90830	66.6
+place	PA	sierra view	40.98977	-75.42024	76.8
+place	PA	silverdale	40.34668	-75.27114	73.2
+place	PA	smithfield	41.02257	-75.13300	62.8
+place	PA	solebury	40.36753	-75.01010	60.1
+place	PA	souderton	40.31100	-75.32235	76.7
+place	PA	spinnerstown	40.44309	-75.44912	79.8
+place	PA	spring house	40.17715	-75.21952	76.2
+place	PA	springfield	40.52761	-75.30150	70.8
+place	PA	stiles	40.66625	-75.50697	80.0
+place	PA	stockertown	40.75492	-75.26293	66.9
+place	PA	stroud	40.99646	-75.21589	66.5
+place	PA	stroudsburg	40.98323	-75.19426	65.2
+place	PA	sun valley	40.98037	-75.46648	79.0
+place	PA	sunrise lake	41.31325	-74.96315	64.0
+place	PA	tatamy	40.74067	-75.25613	66.6
+place	PA	telford	40.32929	-75.32327	76.2
+place	PA	tinicum	40.48581	-75.09642	61.2
+place	PA	towamencin	40.24172	-75.33869	79.5
+place	PA	trevose	40.15094	-74.98198	67.0
+place	PA	trumbauersville	40.41343	-75.37745	76.8
+place	PA	tullytown	40.14084	-74.81100	60.7
+place	PA	upper dublin	40.15134	-75.18000	75.4
+place	PA	upper gwynedd	40.20755	-75.28907	78.3
+place	PA	upper makefield	40.29599	-74.93320	59.0
+place	PA	upper moreland	40.15736	-75.10428	71.9
+place	PA	upper mount bethel	40.90119	-75.13612	61.1
+place	PA	upper nazareth	40.73617	-75.33407	70.7
+place	PA	upper saucon	40.53755	-75.40637	76.1
+place	PA	upper southampton	40.17399	-75.03239	68.1
+place	PA	village shires	40.20008	-74.97064	64.4
+place	PA	warminster	40.20271	-75.08896	69.4
+place	PA	warminster heights	40.18837	-75.08409	69.8
+place	PA	warrington	40.24901	-75.15894	70.9
+place	PA	warwick	40.24938	-75.08319	67.5
+place	PA	washington	40.84795	-75.19302	63.6
+place	PA	west easton	40.67836	-75.23609	65.8
+place	PA	west rockhill	40.36574	-75.34583	76.4
+place	PA	westfall	41.38809	-74.77120	60.0
+place	PA	whitehall	40.65743	-75.50426	79.9
+place	PA	whitemarsh	40.10422	-75.24287	80.0
+place	PA	whitpain	40.15681	-75.27939	79.6
+place	PA	williams	40.63032	-75.22596	65.6
+place	PA	willow grove	40.14723	-75.11686	72.8
+place	PA	wilson	40.68440	-75.24172	66.0
+place	PA	wind gap	40.84903	-75.29102	68.7
+place	PA	woodbourne	40.20202	-74.88721	60.9
+place	PA	woodside	40.23000	-74.85935	58.5
+place	PA	wrightstown	40.27282	-75.00741	63.2
+place	PA	wyncote	40.09151	-75.14627	76.4
+place	PA	wyndmoor	40.08562	-75.19410	78.6
+place	PA	yardley	40.24029	-74.83893	57.2

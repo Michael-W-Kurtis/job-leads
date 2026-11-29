@@ -5,3 +5,6 @@ latest.json
 .channel_id
 history/
 .adzuna-cache/
+latest-*.json
+.seen-*.json
+.runs/

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Fetch NYC-metro entry-level ops, SRE, security, and QA leads from public ATS boards and Adzuna."""
-import json, re, time, html, os, sys, urllib.parse, urllib.request, urllib.error
+import json, re, time, html, os, sys, argparse, urllib.parse, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import geo_util  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, ".seen.json")
@@ -321,14 +324,11 @@ def _eligible_years_label(low, high, plus, atmost):
     return f"asks {low} yr" if low == 1 else f"asks {low} yrs"
 
 
-def years_req(*texts):
-    """Scan title and description for required years.
+def _years_scan(texts):
+    """Collect required-years mentions: (over, kept).
 
-    Returns (over_cap, keep_label). over_cap is set when the *minimum*
-    required years is above 2: 3+, 3-5, 6-9 years Exp, minimum of 3, at
-    least three, and a plain "3 years". Asks whose minimum is 2 or less
-    stay eligible, including 2+, 2-4, 2-5, 1-3, 0-2, and a plain "2 years".
-    Preferred-only years are ignored.
+    over lists minimums above 2; kept lists (low, high, plus, atmost) tuples
+    for asks whose minimum is 2 or less. Preferred-only mentions are skipped.
     """
     over, kept = [], []
     for desc in texts:
@@ -395,6 +395,19 @@ def years_req(*texts):
                 over.append(low)
             else:
                 kept.append((low, low, False, False))
+    return over, kept
+
+
+def years_req(*texts):
+    """Scan title and description for required years.
+
+    Returns (over_cap, keep_label). over_cap is set when the *minimum*
+    required years is above 2: 3+, 3-5, 6-9 years Exp, minimum of 3, at
+    least three, and a plain "3 years". Asks whose minimum is 2 or less
+    stay eligible, including 2+, 2-4, 2-5, 1-3, 0-2, and a plain "2 years".
+    Preferred-only years are ignored.
+    """
+    over, kept = _years_scan(texts)
     if over:
         return min(over), None
     if not kept:
@@ -402,6 +415,194 @@ def years_req(*texts):
     kept.sort(key=lambda x: (x[0], 1 if x[2] else 0, x[1] or x[0]))
     low, high, plus, atmost = kept[-1]
     return None, _eligible_years_label(low, high, plus, atmost)
+
+
+# "No experience required" and similar count as an explicit 0-year ask.
+NO_EXPERIENCE_RE = re.compile(
+    r"\bno\s+(?:prior\s+|previous\s+|professional\s+|work\s+|related\s+)?experience\s+"
+    r"(?:is\s+)?(?:required|necessary|needed)\b|\bexperience\s+(?:is\s+)?not\s+required\b",
+    re.I,
+)
+
+
+def min_required_years(*texts):
+    """Smallest number of years the posting requires, or None if it never says.
+
+    Uses the same scan as years_req. Several asks in one ad: the most demanding
+    minimum wins ("0-1 years of Linux" plus "2 years of help desk" is 2).
+    Ranges count by their low end (1-2 years is 1, 0-2 is 0), "up to N" is 0,
+    and "no experience required" is 0. A minimum above 2 is returned as is
+    (every run drops those).
+    """
+    over, kept = _years_scan(texts)
+    if over:
+        return min(over)
+    if kept:
+        return max(0 if atmost else low for low, _high, _plus, atmost in kept)
+    if any(t and NO_EXPERIENCE_RE.search(t) for t in texts):
+        return 0
+    return None
+
+
+# ---- Explicit entry-level wording (run 3 accepts it in place of "no years listed") ----
+# Title words that say entry level outright. "Associate" alone is not counted
+# (it is also a mid-level grade at many companies).
+ENTRY_TITLE_RE = re.compile(
+    r"\b(?:entry[- ]?level|entry|junior|jr\.?|new[- ]grad(?:uate)?|early[- ]career|apprentice(?:ship)?|trainee)\b"
+    r"|\b(?:level|tier)\s*(?:1|i)\b|\s(?:i|1)\s*$",
+    re.I,
+)
+ENTRY_DESC_RE = re.compile(
+    r"\bentry[- ]level\b|\bnew[- ]grad(?:uate)?s?\b|\brecent\s+(?:college\s+|university\s+)?grad(?:uate)?s?\b"
+    r"|\bearly[- ]career\b",
+    re.I,
+)
+ENTRY_NEGATED_RE = re.compile(r"\bnot\s+(?:an?\s+)?$|\bno\s+$|\bnon[- ]?$", re.I)
+
+
+def explicit_entry_level(title, desc=""):
+    """True when the title or text says entry level / new grad / junior outright.
+
+    "No experience required" also counts. "This is not an entry-level role"
+    does not.
+    """
+    if ENTRY_TITLE_RE.search(title or ""):
+        return True
+    desc = desc or ""
+    for m in ENTRY_DESC_RE.finditer(desc):
+        if not ENTRY_NEGATED_RE.search(desc[max(0, m.start() - 12):m.start()]):
+            return True
+    return bool(NO_EXPERIENCE_RE.search(desc))
+
+
+# ---- Degree requirement (run 3) ----
+BACHELOR_RE = re.compile(
+    r"\bbachelor(?:'|’)?s?\b|\bb\.\s?s\.|\bb\.\s?a\.|\bb\.?\s?sc\b|\bbs\s*/\s*(?:ms|ba)\b|\bba\s*/\s*bs\b"
+    r"|\b(?:bs|ba)\s+(?:degree|in)\b|\bundergraduate\s+degree\b"
+    r"|\b(?:4|four)[- ]year\s+(?:college\s+|university\s+)?degree\b",
+    re.I,
+)
+MASTER_RE = re.compile(
+    r"\bmaster(?:'|’)?s?\s+(?:degree|of|in)\b|\bm\.\s?s\.|\bm\.?\s?sc\b|\bms\s+(?:degree|in)\b"
+    r"|\bms\s*/\s*phd\b|\bgraduate\s+degree\b|\bmba\b",
+    re.I,
+)
+DEGREE_PREF_RE = re.compile(
+    r"prefer|nice[- ]to[- ]have|\ba\s+plus\b|is\s+a\s+plus|bonus|desired|desirable|ideally|advantageous|not\s+required",
+    re.I,
+)
+DEGREE_REQ_HEAD_RE = re.compile(
+    r"requirements|required|minimum\s+qualifications|basic\s+qualifications|what\s+you(?:'|’)?ll\s+need|"
+    r"what\s+you\s+need|must[- ]haves?|who\s+you\s+are|qualifications",
+    re.I,
+)
+DEGREE_PREF_HEAD_RE = re.compile(
+    r"preferred\s+(?:qualifications|skills|experience)|nice[- ]to[- ]haves?|bonus\s+points|pluses|"
+    r"additional\s+qualifications|ideally\s+you",
+    re.I,
+)
+TECH_FIELD_RE = re.compile(
+    r"computer|electrical|electronic|engineering|information\s+(?:technology|systems|security|science)|"
+    r"\bit\b|\bmis\b|\bcis\b|cyber|mathemat|\bmath\b|physics|\bstem\b|technical\s+(?:field|discipline|degree)|"
+    r"network|data\s+science|statistics",
+    re.I,
+)
+EQUIVALENT_RE = re.compile(r"\bor\s+(?:the\s+)?equivalent\b|equivalent\s+(?:\w+\s+){0,2}experience|in\s+lieu\s+of", re.I)
+
+
+def _sentence_bounds(text, start, end):
+    left = max(text.rfind(ch, 0, start) for ch in ".;!?\n•")
+    rights = [i for i in (text.find(ch, end) for ch in ".;!?\n•") if i != -1]
+    # Do not split on the periods inside B.S. / M.S.
+    while rights and text[min(rights) - 1:min(rights) + 1].lower() in ("b.", "s.", "m.", "a."):
+        nxt = min(rights)
+        rights = [i for i in (text.find(ch, nxt + 1) for ch in ".;!?\n•") if i != -1]
+    return left + 1, (min(rights) if rights else len(text))
+
+
+def degree_req(*texts):
+    """Find a bachelor's or master's degree ask.
+
+    Returns None when no degree is mentioned, else a dict:
+      level      "bachelor" or "master" (the lowest level the ad asks for)
+      required   False when every mention is preferred / nice to have
+      technical  a CS / CE / EE / IT / engineering / math / STEM field is named
+      equivalent "or equivalent experience" is offered in place of the degree
+    A mention under a later "Preferred qualifications" heading, or in a
+    sentence that says preferred / a plus, is not required.
+    """
+    best = None
+    for text in texts:
+        if not text:
+            continue
+        for level, rx in (("bachelor", BACHELOR_RE), ("master", MASTER_RE)):
+            for m in rx.finditer(text):
+                a, b = _sentence_bounds(text, m.start(), m.end())
+                sent = text[a:b]
+                back = text[max(0, a - 600):a]
+                # Latest heading wins; "Preferred Qualifications" beats the
+                # "Qualifications" it contains.
+                heads = [(h.end(), 0) for h in DEGREE_REQ_HEAD_RE.finditer(back)]
+                heads += [(h.end(), 1) for h in DEGREE_PREF_HEAD_RE.finditer(back)]
+                under_pref = bool(heads) and max(heads)[1] == 1
+                required = not (DEGREE_PREF_RE.search(sent) or under_pref)
+                hit = dict(level=level, required=required,
+                           technical=bool(TECH_FIELD_RE.search(sent)),
+                           equivalent=bool(EQUIVALENT_RE.search(sent)))
+                rank = (hit["required"], level == "bachelor", hit["technical"])
+                if best is None or rank > best[0]:
+                    best = (rank, hit)
+    return best[1] if best else None
+
+
+def degree_label(d):
+    if not d:
+        return ""
+    lvl = "BS/BA" if d["level"] == "bachelor" else "MS"
+    bits = [lvl + (" req." if d["required"] else " preferred")]
+    if d["technical"]:
+        bits.append("technical")
+    if d["equivalent"]:
+        bits.append("or equiv. exp.")
+    return " ".join(bits[:1]) + ("" if len(bits) == 1 else " (" + ", ".join(bits[1:]) + ")")
+
+
+# ---- US location check (run 3 is US-only) ----
+US_STATE_CODES = frozenset(
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY "
+    "NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
+US_STATE_NAMES_RE = re.compile(
+    r"\b(?:alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|"
+    r"idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|"
+    r"mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|"
+    r"north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|"
+    r"south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|"
+    r"district of columbia)\b",
+    re.I,
+)
+US_CITY_RE = re.compile(
+    r"\b(?:san francisco|seattle|austin|chicago|boston|los angeles|denver|atlanta|dallas|houston|miami|"
+    r"philadelphia|pittsburgh|portland|phoenix|san diego|san jose|salt lake city|minneapolis|detroit|"
+    r"nashville|raleigh|charlotte|baltimore|columbus|cincinnati|cleveland|st\.? louis|kansas city|"
+    r"bellevue|redmond|palo alto|mountain view|menlo park|sunnyvale|santa clara|oakland|arlington|"
+    r"reston|mclean|herndon|tampa|orlando|jacksonville|indianapolis|milwaukee|sacramento|las vegas|"
+    r"washington,?\s*d\.?c\.?)\b",
+    re.I,
+)
+_STATE_CODE_RE = re.compile(r"(?:,|-|\s)\s*([A-Z]{2})\b(?!\.)")
+
+
+def is_us_location(loc):
+    """True when a location names a US state, US city, or the US itself."""
+    loc = loc or ""
+    if not loc.strip():
+        return False
+    if any(m.group(1) in US_STATE_CODES for m in _STATE_CODE_RE.finditer(loc)):
+        return True
+    if re.search(r"\bUS[-\s]", loc):
+        return True
+    return bool(US_STATE_NAMES_RE.search(loc) or US_CITY_RE.search(loc) or US_RE.search(loc))
+
 
 PAY_AMOUNT = (
     r"\$\s*"
@@ -530,6 +731,19 @@ def per_task_pay(*texts):
 def ai_training_gig(*texts):
     blob = "\n".join(t for t in texts if t)
     return bool(blob and AI_TRAINING_GIG_RE.search(blob))
+
+
+# Guard / patrol work and teaching posts that match "security" or "cyber" in the title.
+PHYSICAL_SECURITY_TITLE_RE = re.compile(
+    r"(?<!information )(?<!cyber )(?<!it )\bsecurity\s+(?:officer|guard|patrol|supervisor|agent|screener)s?\b"
+    r"|\b(?:armed|unarmed)\s+(?:security|guard|officer)|\bloss\s+prevention\b",
+    re.I,
+)
+TEACHING_TITLE_RE = re.compile(r"\bfaculty\b|\bprofessor\b|\badjunct\b|\binstructor\b|\blecturer\b", re.I)
+
+
+def physical_security_or_teaching_title(title):
+    return bool(PHYSICAL_SECURITY_TITLE_RE.search(title or "") or TEACHING_TITLE_RE.search(title or ""))
 
 
 def clinical_title(title):
@@ -747,30 +961,53 @@ def adzuna_salary(raw):
         return ""
 
 
+def adzuna_clean_url(url):
+    """Drop utm_source from an Adzuna redirect URL.
+
+    Adzuna puts the API app_id in utm_source, and these URLs end up on the
+    page and in Telegram. The link works the same without it.
+    """
+    if "utm_source=" not in url:
+        return url
+    parts = urllib.parse.urlsplit(url)
+    q = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if k != "utm_source"]
+    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(q)))
+
+
 def adzuna_job(raw):
     """Normalize one Adzuna search hit to the common job dict."""
     company = ((raw.get("company") or {}) if isinstance(raw.get("company"), dict) else {}).get("display_name") or ""
     location = ((raw.get("location") or {}) if isinstance(raw.get("location"), dict) else {}).get("display_name") or ""
     created = raw.get("created") or ""
+    loc_obj = raw.get("location") if isinstance(raw.get("location"), dict) else {}
+    area = [str(a) for a in (loc_obj.get("area") or []) if a]
     return dict(
         id=f"az:{raw.get('id')}",
         title=raw.get("title") or "",
         company=company,
         location=location,
-        url=raw.get("redirect_url") or "",
+        url=adzuna_clean_url(raw.get("redirect_url") or ""),
         posted=created[:10],
         desc=strip(raw.get("description") or ""),
         salary=adzuna_salary(raw),
         source="Adzuna",
+        lat=raw.get("latitude"),
+        lon=raw.get("longitude"),
+        area=area,
     )
 
 
-def adzuna_search_url(page, app_id, app_key, query, remote=False):
+def adzuna_search_url(page, app_id, app_key, query, remote=False, distance_km=None,
+                      nationwide=False, exclude_senior=False):
     """Build a US-endpoint search URL. Local queries use New York, NY + 50km.
 
     Remote queries omit where and distance (nationwide on jobs/us) and add
     what_and=remote so every hit must mention remote, in addition to the
     usual what / what_or terms. category=it-jobs is always set.
+    distance_km overrides the local radius (the regional run uses 80 km,
+    about 50 miles). nationwide drops where/distance without adding remote
+    (the national run). exclude_senior adds what_exclude with seniority
+    words so the few pages a run can afford are not spent on senior ads.
     """
     params = {
         "app_id": app_id,
@@ -781,10 +1018,15 @@ def adzuna_search_url(page, app_id, app_key, query, remote=False):
         "category": "it-jobs",
         "content-type": "application/json",
     }
-    if not remote:
+    if not remote and not nationwide:
         params["where"] = ADZUNA_WHERE
-        params["distance"] = ADZUNA_DISTANCE_KM
+        params["distance"] = distance_km or ADZUNA_DISTANCE_KM
+    if exclude_senior:
+        params["what_exclude"] = ADZUNA_SENIOR_EXCLUDE
     params.update(query)
+    if nationwide:
+        params.pop("where", None)
+        params.pop("distance", None)
     if remote:
         params.pop("where", None)
         params.pop("distance", None)
@@ -797,10 +1039,32 @@ def adzuna_search_url(page, app_id, app_key, query, remote=False):
     return ADZUNA_API.format(page=page) + "?" + urllib.parse.urlencode(params)
 
 
-def adzuna_planned_calls():
-    """Most search calls a full run can make: local pages plus the remote pass, under the cap."""
+# Adzuna passes per daily run. Free-tier limits are 25 calls/minute, 250/day,
+# 1,000/week and 2,500/month. nyc 24 + regional 16 + national 16 = 56 calls a
+# day (392/week, about 1,700 in a 31-day month); calls are paced to stay
+# under 25/minute (ADZUNA_PAUSE).
+ADZUNA_REGIONAL_DISTANCE_KM = 80  # 50 miles; our own 50-mile check is exact
+ADZUNA_SENIOR_EXCLUDE = "senior sr lead principal staff manager director architect"
+ADZUNA_RUN_PASSES = {
+    "nyc": (
+        dict(name="local", pages=ADZUNA_MAX_PAGES),
+        dict(name="remote", pages=ADZUNA_REMOTE_MAX_PAGES, remote=True),
+    ),
+    "regional": (
+        dict(name="radius-50mi", pages=ADZUNA_MAX_PAGES, distance_km=ADZUNA_REGIONAL_DISTANCE_KM,
+             exclude_senior=True),
+    ),
+    "national": (
+        dict(name="national", pages=ADZUNA_MAX_PAGES, nationwide=True, exclude_senior=True),
+    ),
+}
+ADZUNA_PAUSE = 2.5  # seconds between search calls (env ADZUNA_PAUSE); 24 calls take about a minute
+
+
+def adzuna_planned_calls(run="nyc"):
+    """Most search calls a full run can make for this run's passes, under the cap."""
     n = len(ADZUNA_QUERIES)
-    return min(ADZUNA_MAX_CALLS, n * ADZUNA_MAX_PAGES + n * ADZUNA_REMOTE_MAX_PAGES)
+    return min(ADZUNA_MAX_CALLS, sum(n * p["pages"] for p in ADZUNA_RUN_PASSES[run]))
 
 
 def adzuna_get(url, timeout=30):
@@ -854,8 +1118,8 @@ def adzuna_message(status, error, calls_ok, planned):
     return ""
 
 
-def adzuna_result(status, jobs, calls_attempted, calls_ok, retries=0, error=None):
-    planned = adzuna_planned_calls()
+def adzuna_result(status, jobs, calls_attempted, calls_ok, retries=0, error=None, run="nyc"):
+    planned = adzuna_planned_calls(run)
     out = {
         "status": status,
         "jobs": jobs,
@@ -871,7 +1135,15 @@ def adzuna_result(status, jobs, calls_attempted, calls_ok, retries=0, error=None
     return out
 
 
-def fetch_adzuna(get_fn=None, log=None, sleep_fn=None, retry_sleep_fn=None):
+def _adzuna_pause():
+    try:
+        sec = max(0.0, float(os.environ.get("ADZUNA_PAUSE", ADZUNA_PAUSE)))
+    except ValueError:
+        sec = ADZUNA_PAUSE
+    time.sleep(sec)
+
+
+def fetch_adzuna(get_fn=None, log=None, sleep_fn=None, retry_sleep_fn=None, run="nyc"):
     """Fetch and normalize Adzuna listings and report how the run went.
 
     status is one of:
@@ -891,7 +1163,7 @@ def fetch_adzuna(get_fn=None, log=None, sleep_fn=None, retry_sleep_fn=None):
         log("Adzuna skipped: ADZUNA_APP_ID or ADZUNA_APP_KEY is unset")
         return {"status": "skipped", "jobs": [], "calls": 0}
     getter = get_fn or adzuna_get
-    pause = sleep_fn if sleep_fn is not None else (lambda: time.sleep(0.15))
+    pause = sleep_fn if sleep_fn is not None else _adzuna_pause
     wait = retry_sleep_fn if retry_sleep_fn is not None else time.sleep
     jobs, seen = [], set()
     calls_ok = calls_attempted = retries = 0
@@ -912,7 +1184,7 @@ def fetch_adzuna(get_fn=None, log=None, sleep_fn=None, retry_sleep_fn=None):
             wait(delay)
             return getter(url)
 
-    def run_queries(queries, max_pages, remote):
+    def run_queries(queries, max_pages, remote, url_kw=None):
         nonlocal calls_ok, calls_attempted, err
         for query in queries:
             exhausted = False
@@ -922,7 +1194,7 @@ def fetch_adzuna(get_fn=None, log=None, sleep_fn=None, retry_sleep_fn=None):
                     break
                 calls_attempted += 1
                 try:
-                    data = request(adzuna_search_url(page, app_id, app_key, query, remote=remote)) or {}
+                    data = request(adzuna_search_url(page, app_id, app_key, query, remote=remote, **(url_kw or {}))) or {}
                     results = data.get("results") or []
                     page_jobs = []
                     for raw in results:
@@ -958,13 +1230,17 @@ def fetch_adzuna(get_fn=None, log=None, sleep_fn=None, retry_sleep_fn=None):
     # hits are kept only when they classify as US remote, and are deduped
     # against the local results by job id. The first failed call in either
     # pass ends the run.
-    clean = run_queries(ADZUNA_QUERIES, ADZUNA_MAX_PAGES, remote=False)
-    if clean and calls_attempted < ADZUNA_MAX_CALLS:
-        clean = run_queries(ADZUNA_QUERIES, ADZUNA_REMOTE_MAX_PAGES, remote=True)
+    # The regional and national runs each make a single pass (see ADZUNA_RUN_PASSES).
+    clean = True
+    for p in ADZUNA_RUN_PASSES[run]:
+        if not clean or calls_attempted >= ADZUNA_MAX_CALLS:
+            break
+        kw = {k: p[k] for k in ("distance_km", "nationwide", "exclude_senior") if p.get(k)}
+        clean = run_queries(ADZUNA_QUERIES, p["pages"], remote=bool(p.get("remote")), url_kw=kw)
     if clean:
-        return adzuna_result("ok", jobs, calls_attempted, calls_ok, retries)
+        return adzuna_result("ok", jobs, calls_attempted, calls_ok, retries, run=run)
     status = "partial" if calls_ok > 0 else "failed"
-    return adzuna_result(status, jobs, calls_attempted, calls_ok, retries, error=err)
+    return adzuna_result(status, jobs, calls_attempted, calls_ok, retries, error=err, run=run)
 
 
 def is_bare_nyc_label(loc):
@@ -1159,6 +1435,26 @@ def is_us_remote(*texts):
     return True
 
 def evaluate(j):
+    """NYC-page evaluation (run 1). Non-NY/NJ, non-remote locations are dropped."""
+    return _evaluate(j, wide=False)
+
+
+def evaluate_wide(j):
+    """Evaluation for the three-run split: any US location is kept.
+
+    Same title, pay, age and seniority filters as evaluate(). Differences:
+    a US location outside the NY/NJ classes gets loc_class "Other" instead
+    of being dropped; non-US remote and non-US places are still dropped; and
+    a minimum above 2 years is dropped in every location class (no run
+    accepts it, so Regional no longer skips the cap here). Each kept lead
+    also gets miles (from Midtown, None if unknown), min_years, entry_level
+    (explicit wording) and degree (see degree_req). assign_run() decides
+    which run, if any, the lead belongs to.
+    """
+    return _evaluate(j, wide=True)
+
+
+def _evaluate(j, wide=False):
     title = j["title"].strip()
     if excluded_company(j.get("company") or ""): return None, "excluded company"
     if j["source"].startswith("HN"):
@@ -1175,7 +1471,12 @@ def evaluate(j):
         if senior_excluded(title): return None, "senior title"
         if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title) or network_on_chip_title(title):
             return None, "irrelevant title"
+        if physical_security_or_teaching_title(title):
+            return None, "irrelevant title"
         lc = loc_class(j["location"])
+        if not lc and wide and not REMOTE_RE.search(j["location"] or "") and (
+                j["source"] == "Adzuna" or is_us_location(j["location"])):
+            lc = "Other"
         if not lc: return None, "location"
     desc = j.get("desc") or ""
     if coding_excluded(title, desc): return None, "coding role"
@@ -1186,7 +1487,7 @@ def evaluate(j):
     # Regional (Long Island and farther NJ) skips the years cap. NYC metro
     # (including nearby NJ and Westchester), Upstate, and Remote still drop
     # when the minimum required years is above 2.
-    if over is not None and lc not in SCOPES_SKIP_EXPERIENCE:
+    if over is not None and (wide or lc not in SCOPES_SKIP_EXPERIENCE):
         return None, "experience"
     if unpaid(title, desc): return None, "pay"
     if per_task_pay(title, desc): return None, "pay"
@@ -1225,6 +1526,12 @@ def evaluate(j):
         if pmax >= 150000: notes.append("top of range ≥$150K")
     cat = next(c for c, rx in CATS if re.search(rx, title if not j["source"].startswith("HN") else j["desc"][:250], re.I))
     j.update(score=score, notes=", ".join(notes), category=cat, loc_class=lc, scope=lc)
+    j.update(
+        min_years=min_required_years(title, desc),
+        entry_level=explicit_entry_level(title, desc),
+        degree=degree_req(desc),
+        miles=geo_util.miles_from_midtown(j.get("location") or "", j.get("lat"), j.get("lon"), j.get("area")),
+    )
     return j, "kept"
 
 
@@ -1573,17 +1880,202 @@ def enrich_adzuna_jobs(jobs, get_text_fn=None, cache=None, sleep_fn=None, use_di
 
 
 
-def main():
+# ---- Three daily runs ----
+# nyc       NY metro class + US remote; minimum required years 2 or less (or none listed).
+# regional  not remote, within 50 miles of Midtown, not in nyc; 0 years, or none listed.
+# national  any other US on-site/hybrid job not in nyc or regional; no years listed, or
+#           explicit entry-level wording (with a minimum of 2 years or less); and a
+#           required bachelor's or master's degree.
+# Runs are meant to go in this order about 15 minutes apart. A later run
+# never shows a job an earlier run included: it skips anything an earlier
+# run's rules would take from its own pool, and anything recorded in today's
+# run record (.runs/YYYY-MM-DD.json) by an earlier run, by id or by the same
+# company + title (another office of the same posting). If an earlier run
+# failed and left no record, the rule check still applies.
+RUN_ORDER = ("nyc", "regional", "national")
+RUN_LABELS = {"nyc": "NYC Metro + Remote", "regional": "Within 50 Miles", "national": "National"}
+NATIONAL_MAX_LEADS = 75
+# Full-text page fetches (adzuna.com details pages, cached; not API calls).
+# National needs more: the degree ask is almost never in the search snippet.
+RUN_FULLTEXT_MAX = {"nyc": ADZUNA_FULLTEXT_MAX, "regional": ADZUNA_FULLTEXT_MAX, "national": 150}
+RUNS_DIR_NAME = ".runs"
+RUN_RECORD_KEEP_DAYS = 14
+
+
+def run_nyc_ok(lead, ignore_degree=False):
+    if lead.get("loc_class") not in NYC_PAGE_SCOPES:
+        return False
+    my = lead.get("min_years")
+    return my is None or my <= 2
+
+
+def run_regional_ok(lead, ignore_degree=False):
+    if lead.get("loc_class") == "Remote":
+        return False
+    if not geo_util.within_radius(lead.get("miles")):
+        return False
+    return lead.get("min_years") in (None, 0)
+
+
+def run_national_ok(lead, ignore_degree=False):
+    if lead.get("loc_class") == "Remote":
+        return False
+    loc = lead.get("location") or ""
+    if lead.get("loc_class") == "Other" and lead.get("source") != "Adzuna" and not is_us_location(loc):
+        return False
+    my = lead.get("min_years")
+    if not (my is None or (lead.get("entry_level") and my <= 2)):
+        return False
+    if ignore_degree:
+        return True
+    d = lead.get("degree")
+    return bool(d and d.get("required"))
+
+
+RUN_RULES = {"nyc": run_nyc_ok, "regional": run_regional_ok, "national": run_national_ok}
+
+
+def assign_run(lead, ignore_degree=False):
+    """First run (in RUN_ORDER) whose rules take this lead, or None."""
+    for run in RUN_ORDER:
+        if RUN_RULES[run](lead, ignore_degree=ignore_degree):
+            return run
+    return None
+
+
+def _ct_key(lead):
+    return (re.sub(r"\s+", " ", (lead.get("company") or "").strip().lower()),
+            re.sub(r"\s+", " ", (lead.get("title") or "").strip().lower()))
+
+
+def run_record_path(day, here=None):
+    return os.path.join(here or HERE, RUNS_DIR_NAME, f"{day}.json")
+
+
+def load_run_record(day, here=None):
+    try:
+        with open(run_record_path(day, here)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_run_record(day, run, leads, status, here=None):
+    """Add this run's included ids and company+title keys to today's record (atomic write)."""
+    path = run_record_path(day, here)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    rec = load_run_record(day, here)
+    ids = []
+    for l in leads:
+        ids.extend(l.get("twin_ids") or [l["id"]])
+    rec[run] = {
+        "at": datetime.now().isoformat(timespec="minutes"),
+        "status": status,
+        "count": len(leads),
+        "ids": ids,
+        "keys": [list(_ct_key(l)) for l in leads],
+    }
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(rec, f)
+    os.replace(tmp, path)
+    d = os.path.dirname(path)
+    for old in sorted(x for x in os.listdir(d) if x.endswith(".json"))[:-RUN_RECORD_KEEP_DAYS]:
+        os.remove(os.path.join(d, old))
+    return rec
+
+
+def select_for_run(run, pool, record):
+    """Split an evaluated, deduped pool into this run's leads and exclusion counts.
+
+    Returns (kept, info). info has excluded_rule (an earlier run's rules take
+    the lead), excluded_recorded (an earlier run recorded it today, by id or
+    company+title), excluded_twin (same company+title as a lead an earlier
+    run takes from this pool), later_or_none, and earlier_runs_missing (earlier
+    runs with no record today; their rules were still applied).
+    """
+    earlier = RUN_ORDER[:RUN_ORDER.index(run)]
+    rec_ids, rec_keys = set(), set()
+    for r in earlier:
+        e = record.get(r) or {}
+        rec_ids.update(e.get("ids") or [])
+        rec_keys.update(tuple(k) for k in (e.get("keys") or []))
+    assigned = [(l, assign_run(l)) for l in pool]
+    earlier_keys = {_ct_key(l) for l, a in assigned if a in earlier}
+    info = {"excluded_rule": 0, "excluded_recorded": 0, "excluded_twin": 0, "later_or_none": 0,
+            "earlier_runs_missing": [r for r in earlier if r not in record]}
+    kept = []
+    for l, a in assigned:
+        if a in earlier:
+            info["excluded_rule"] += 1
+            continue
+        if a != run:
+            info["later_or_none"] += 1
+            continue
+        ids = l.get("twin_ids") or [l["id"]]
+        if any(i in rec_ids for i in ids) or _ct_key(l) in rec_keys:
+            info["excluded_recorded"] += 1
+            continue
+        if _ct_key(l) in earlier_keys:
+            info["excluded_twin"] += 1
+            continue
+        kept.append(l)
+    return kept, info
+
+
+def run_paths(run, here=None):
+    """(latest json, seen-state json, history dir) for a run. nyc keeps the old names."""
+    here = here or HERE
+    if run == "nyc":
+        return OUT, STATE, os.path.join(here, "history")
+    return (os.path.join(here, f"latest-{run}.json"), os.path.join(here, f".seen-{run}.json"),
+            os.path.join(here, "history", run))
+
+
+def rank_leads(rows, run):
+    """Sort in place: score, then newest. National puts technical-degree asks first."""
+    rows.sort(key=lambda x: (x.get("score", 0), x.get("posted") or ""), reverse=True)
+    if run == "national":
+        rows.sort(key=lambda x: 0 if (x.get("degree") or {}).get("technical") else 1)
+    return rows
+
+
+def parse_args(argv):
+    ap = argparse.ArgumentParser(description="Fetch job leads for one of the three daily runs.")
+    ap.add_argument("--run", choices=RUN_ORDER, default="nyc",
+                    help="nyc (default, writes latest.json), regional (latest-regional.json), "
+                         "or national (latest-national.json)")
+    return ap.parse_args(argv)
+
+
+def _read_json(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def _write_json(path, obj, indent=None):
+    with open(path, "w") as f:
+        json.dump(obj, f, indent=indent)
+
+
+def _bump(d, k):
+    d[k] = d.get(k, 0) + 1
+
+
+def main(argv=None):
+    args = parse_args([] if argv is None else argv)
+    run = args.run
+    out_path, state_path, hist = run_paths(run)
     t0 = time.time()
     tasks = [("Greenhouse", gh, t) for t in dict.fromkeys(GREENHOUSE)] + [("Lever", lv, t) for t in LEVER] + [("Ashby", ash, t) for t in ASHBY]
-    def run(task):
+    def run_task(task):
         src, fn, tok = task
         try: return src, tok, list(fn(tok))
         except Exception: return src, tok, None
-    with ThreadPoolExecutor(16) as ex: results = list(ex.map(run, tasks))
+    with ThreadPoolExecutor(16) as ex: results = list(ex.map(run_task, tasks))
     # HN Who-is-hiring disabled: free-text posts were mostly coding roles and too noisy to filter.
-    stats = {"sources": {}, "rejected": {}, "boards_ok": [], "boards_failed": 0, "postings_scanned": 0}
-    leads, other = [], []
+    stats = {"run": run, "sources": {}, "rejected": {}, "boards_ok": [], "boards_failed": 0, "postings_scanned": 0}
+    pool = []
     for src, tok, jobs in results:
         s = stats["sources"].setdefault(src, {"boards_ok": 0, "postings": 0, "leads": 0})
         if jobs is None: stats["boards_failed"] += 1; continue
@@ -1591,19 +2083,16 @@ def main():
         stats["postings_scanned"] += len(jobs)
         for j in jobs:
             if excluded_company(j["company"], tok) or j["company"].strip().lower() in EXCLUDE_COMPANIES or tok in EXCLUDE_COMPANIES:
-                stats["rejected"]["excluded company"] = stats["rejected"].get("excluded company", 0) + 1; continue
-            r, why = evaluate(j)
-            if not r: stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
-            elif on_nyc_page(r["loc_class"]):
-                leads.append(r); s["leads"] += 1
-            else:
-                other.append(r)
+                _bump(stats["rejected"], "excluded company"); continue
+            r, why = evaluate_wide(j)
+            if not r: _bump(stats["rejected"], why)
+            else: pool.append(r)
     try:
-        az = fetch_adzuna()
+        az = fetch_adzuna(run=run)
     except Exception as e:  # never let Adzuna take down the ATS results
         code = adzuna_error_code(e)
         print(f"Adzuna request failed: {code}")
-        az = adzuna_result("failed", [], 0, 0, error=code)
+        az = adzuna_result("failed", [], 0, 0, error=code, run=run)
     s = stats["sources"]["Adzuna"] = {"boards_ok": 0, "postings": 0, "leads": 0, "api_calls": az.get("calls", 0), "status": az["status"]}
     if az["status"] == "skipped":
         s["skipped"] = "credentials unset"
@@ -1621,65 +2110,86 @@ def main():
         s["api_calls"] = az["calls"]
         stats["boards_ok"].append("Adzuna")
         stats["postings_scanned"] += len(az["jobs"])
-        cheap = []
+        cheap, rest = [], []
         for j in az["jobs"]:
             if excluded_company(j["company"]) or j["company"].strip().lower() in EXCLUDE_COMPANIES:
-                stats["rejected"]["excluded company"] = stats["rejected"].get("excluded company", 0) + 1
+                _bump(stats["rejected"], "excluded company")
                 continue
-            r, why = evaluate(j)
+            r, why = evaluate_wide(j)
             if not r:
-                stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
+                _bump(stats["rejected"], why)
                 continue
-            # Reserve full-text fetches for NYC-page leads so Long Island /
-            # upstate hits from the 50 km search do not use up the cap.
-            if on_nyc_page(r["loc_class"]):
-                cheap.append(r)
-            else:
-                other.append(r)
-        enrich_adzuna_jobs(cheap, log=lambda m: None)
-        s["fulltext_attempts"] = min(len(cheap), ADZUNA_FULLTEXT_MAX)
+            # Spend full-text fetches only on hits this run could show (degree
+            # ignored, since search snippets rarely include it).
+            (cheap if assign_run(r, ignore_degree=True) == run else rest).append(r)
+        cheap.sort(key=lambda x: -x["score"])
+        limit = RUN_FULLTEXT_MAX[run]
+        enrich_adzuna_jobs(cheap, log=lambda m: None, limit=limit)
+        s["fulltext_attempts"] = min(len(cheap), limit)
         s["fulltext_ok"] = sum(1 for j in cheap if j.get("source") == "Adzuna" and not j.get("desc_truncated"))
         s["fulltext_truncated"] = sum(1 for j in cheap if j.get("desc_truncated"))
         for j in cheap:
             # Re-run filters now that title + full text + real salary are available.
-            r, why = evaluate(j)
+            r, why = evaluate_wide(j)
             if not r:
-                stats["rejected"][why] = stats["rejected"].get(why, 0) + 1
+                _bump(stats["rejected"], why)
                 continue
-            leads.append(r); s["leads"] += 1
+            pool.append(r)
+        pool.extend(rest)
     seen_keys, all_kept = set(), []
-    for l in sorted(leads + other, key=lambda x: -x["score"]):
+    for l in sorted(pool, key=lambda x: -x["score"]):
         k = (l["company"].lower(), l["title"].lower(), l["location"].lower())
         if k not in seen_keys: seen_keys.add(k); all_kept.append(l)
-    uniq, regional, upstate = split_leads_for_pages(all_kept)
-    uniq = collapse_nyc_page_twins(uniq)
+    if run == "nyc":
+        # Same-requisition office twins inside the NYC page collapse to one row first.
+        nyc_rows = collapse_nyc_page_twins([l for l in all_kept if assign_run(l) == "nyc"])
+        all_kept = nyc_rows + [l for l in all_kept if assign_run(l) != "nyc"]
+    today = datetime.now().strftime("%Y-%m-%d")
+    record = load_run_record(today)
+    uniq, excl = select_for_run(run, all_kept, record)
+    if run != "nyc":
+        # Same company + title in several offices (e.g. one requisition in 14
+        # Virginia towns) becomes one row with "also ..." in the notes.
+        uniq = collapse_nyc_page_twins(uniq)
+    if excl["later_or_none"]:
+        # nyc: outside the metro and not remote (the old "location" drop).
+        key = "location" if run == "nyc" else "not this run"
+        stats["rejected"][key] = stats["rejected"].get(key, 0) + excl["later_or_none"]
+    stats["cross_run"] = excl
+    for l in uniq:
+        if l.get("source") == "Adzuna":
+            stats["sources"]["Adzuna"]["leads"] += 1
+        elif l.get("source") in stats["sources"]:
+            stats["sources"][l["source"]]["leads"] += 1
+        if run == "national" and l.get("degree"):
+            dl = degree_label(l["degree"])
+            l["notes"] = f"{l['notes']}, {dl}" if l.get("notes") else dl
+        if run == "regional" and l.get("miles") is not None:
+            ml = f"{l['miles']:.0f} mi from Midtown"
+            l["notes"] = f"{l['notes']}, {ml}" if l.get("notes") else ml
+    rank_leads(uniq, run)
+    if run == "national" and len(uniq) > NATIONAL_MAX_LEADS:
+        stats["capped"] = len(uniq) - NATIONAL_MAX_LEADS
+        uniq = uniq[:NATIONAL_MAX_LEADS]
     slugs_by_board = apply_hosted_career_urls(uniq)
     annotate_dead_links(uniq, slugs_by_board=slugs_by_board)
-    seen = json.load(open(STATE)) if os.path.exists(STATE) else {}
+    seen = _read_json(state_path) if os.path.exists(state_path) else {}
     first_run = not seen
-    today = datetime.now().strftime("%Y-%m-%d")
     apply_seen_flags(uniq, seen, today)
     for l in uniq:
-        l.pop("desc", None)
-    # Regional/Upstate are not marked seen, so they can still show as new
-    # when Pages 2 and 3 are built.
-    for l in regional + upstate:
-        l.pop("desc", None)
-    def _rank(rows):
-        rows.sort(key=lambda x: (-x["score"], x["posted"] or ""), reverse=False)
-        rows.sort(key=lambda x: (x["score"], x["posted"] or ""), reverse=True)
-    _rank(uniq)
-    _rank(regional)
-    _rank(upstate)
-    json.dump(seen, open(STATE, "w"))
+        for k in ("desc", "lat", "lon", "area"):
+            l.pop(k, None)
+    _write_json(state_path, seen)
+    save_run_record(today, run, uniq, az["status"])
     stats.update(run_at=datetime.now().isoformat(timespec="minutes"), seconds=round(time.time() - t0, 1),
                  leads=len(uniq), new=sum(l["new"] for l in uniq), first_run=first_run,
-                 regional_leads=len(regional), upstate_leads=len(upstate))
-    payload = {"stats": stats, "leads": uniq, "regional_leads": regional, "upstate_leads": upstate}
-    json.dump(payload, open(OUT, "w"), indent=1)
-    hist = os.path.join(HERE, "history"); os.makedirs(hist, exist_ok=True)
-    json.dump(payload, open(os.path.join(hist, today + ".json"), "w"))
-    for f in sorted(os.listdir(hist))[:-30]: os.remove(os.path.join(hist, f))  # keep last 30 runs/days
+                 label=RUN_LABELS[run])
+    payload = {"stats": stats, "leads": uniq}
+    _write_json(out_path, payload, indent=1)
+    os.makedirs(hist, exist_ok=True)
+    _write_json(os.path.join(hist, today + ".json"), payload)
+    for f in sorted(x for x in os.listdir(hist) if x.endswith(".json"))[:-30]:
+        os.remove(os.path.join(hist, f))  # keep last 30 runs/days
     print(json.dumps({k: v for k, v in stats.items() if k != "boards_ok"}, indent=1))
 
-if __name__ == "__main__": main()
+if __name__ == "__main__": main(sys.argv[1:])
