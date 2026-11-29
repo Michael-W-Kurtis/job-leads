@@ -525,7 +525,13 @@ def convert_canvas(src: str, keep_runs: int | None = None) -> str:
 
 
 def main() -> None:
-    today = json.loads((ROOT / "latest.json").read_text())
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--input")
+    ap.add_argument("--output")
+    ap.add_argument("--latest", help="run output to read (default latest.json; "
+                                     "latest-regional.json / latest-national.json for runs 2 and 3)")
+    args = ap.parse_args()
+    today = json.loads((Path(args.latest) if args.latest else ROOT / "latest.json").read_text())
     leads = today["leads"]
     if leads and not all(leads[i]["score"] >= leads[i + 1]["score"] for i in range(len(leads) - 1)):
         leads = sorted(leads, key=lambda j: -j.get("score", 0))
@@ -535,10 +541,6 @@ def main() -> None:
     run_label = fmt_run_label(run_at)
     run_date = run_at.split("T")[0]
 
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--input")
-    ap.add_argument("--output")
-    args = ap.parse_args()
     live_candidates = []
     if args.input:
         live_candidates.append(Path(args.input))
