@@ -5,9 +5,8 @@ Leads are stored once in JOBS and each run references them by index plus a
 per-run isNew flag. This module also accepts an older canvas that still
 embeds a full lead row in every run, and rewrites it to the deduped form.
 
-Default paths are relative to this file (page/ in the repo). The box-local
-copies under /workspace/job-leads-page and the daily routine are left
-untouched until this is merged and the routine is pointed here.
+Default paths are relative to this file (page/ in the repo). The daily
+routine uses this copy.
 """
 from __future__ import annotations
 
