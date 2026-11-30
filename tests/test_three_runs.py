@@ -163,13 +163,19 @@ class RunRules(unittest.TestCase):
         r["min_years"] = 5
         self.assertIsNone(fj.assign_run(r))
 
-    def test_regional_needs_zero_years(self):
+    def test_regional_allows_up_to_one_year(self):
         r, _ = wide(location="Hauppauge, NY", desc="Support users.")
         self.assertEqual(fj.assign_run(r), "regional")
         r, _ = wide(location="Hauppauge, NY", desc="No experience required.")
         self.assertEqual(fj.assign_run(r), "regional")
         r, _ = wide(location="Hauppauge, NY", desc="1 year of experience required.")
+        self.assertEqual(fj.assign_run(r), "regional")
+        r, _ = wide(location="Hauppauge, NY", desc="0-1 years of experience required.")
+        self.assertEqual(fj.assign_run(r), "regional")
+        r, _ = wide(location="Hauppauge, NY", desc="2 years of experience required.")
         self.assertIsNone(fj.assign_run(r))
+        r, _ = wide(location="Hauppauge, NY", desc="1-3 years of experience required.")
+        self.assertEqual(fj.assign_run(r), "regional")  # minimum is 1
 
     def test_regional_includes_ct_and_upstate_inside_50_miles(self):
         for loc in ("Stamford, CT", "Brewster, NY"):
@@ -177,9 +183,9 @@ class RunRules(unittest.TestCase):
             self.assertIsNotNone(r, loc)
             self.assertEqual(fj.assign_run(r), "regional", loc)
 
-    def test_inside_50_with_1_year_can_fall_to_national(self):
+    def test_inside_50_with_2_years_can_fall_to_national(self):
         r, _ = wide(title="Junior Systems Administrator", location="Hauppauge, NY",
-                    desc="1 year of experience required. Bachelor's degree in IT required.")
+                    desc="2 years of experience required. Bachelor's degree in IT required.")
         self.assertEqual(fj.assign_run(r), "national")
 
     def test_national_needs_degree_and_no_years_or_entry(self):
@@ -193,6 +199,28 @@ class RunRules(unittest.TestCase):
         self.assertIsNone(fj.assign_run(r))
         r, _ = wide(location="Chicago, IL", desc="Entry-level role. 1 year of experience required. Bachelor's degree required.")
         self.assertEqual(fj.assign_run(r), "national")
+
+    def test_national_entry_level_wins_over_any_stated_years(self):
+        r, why = wide(location="Chicago, IL",
+                      desc="Entry-level role. 3+ years of experience required. Bachelor's degree required.")
+        self.assertIsNotNone(r, why)
+        self.assertEqual(fj.assign_run(r), "national")
+        # Without entry-level wording a 3+ ask is still dropped everywhere.
+        r, why = wide(location="Chicago, IL", desc="3+ years of experience required. Bachelor's degree required.")
+        self.assertEqual((r, why), (None, "experience"))
+        # Entry-level wording does not let a 3+ ask into runs 1 or 2.
+        for loc in ("New York, NY", "Hauppauge, NY"):
+            r, why = wide(title="Junior Network Technician", location=loc, desc="3+ years of experience required.")
+            self.assertIsNotNone(r, why)
+            self.assertIsNone(fj.assign_run(r), loc)
+
+    def test_internship_redirect_is_not_entry_level(self):
+        desc = ("The ideal candidate has 2+ years of technical experience. Bachelor's degree required.\n"
+                "Recent graduate?: We'd love for you to explore our current internship openings on our careers page.")
+        r, _ = wide(title="Solutions Engineer", location="Chicago, IL", desc=desc)
+        self.assertFalse(r["entry_level"])
+        self.assertIsNone(fj.assign_run(r))
+        self.assertNotIn("entry-level / new grad", r["notes"])
 
     def test_outside_50_miles_and_unknown_distance_are_national_candidates(self):
         r, _ = wide(location="Riverhead, NY", desc="Bachelor's degree in CS required.")
@@ -345,7 +373,7 @@ ATS_JOBS = [
     job("IT Support Specialist", "New York, NY", "1-2 years of experience required.", id="g1", company="Acme"),
     job("Cloud Support Engineer", "Remote - US", "Support customers.", id="g2", company="Beta"),
     job("NOC Technician", "Hauppauge, NY", "Monitor alerts.", id="g3", company="Gamma"),
-    job("Help Desk Analyst", "Hauppauge, NY", "1 year of experience required.", id="g4", company="Delta"),
+    job("Help Desk Analyst", "Hauppauge, NY", "2 years of experience required.", id="g4", company="Delta"),
     job("IT Support Specialist", "Stamford, CT", "Help users.", id="g5", company="Acme"),  # twin of g1
     job("Systems Administrator", "Chicago, IL", DEG, id="g6", company="Eps"),
     job("Systems Administrator", "Denver, CO", DEG, id="g7", company="Eps"),  # office twin of g6

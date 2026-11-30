@@ -91,7 +91,7 @@ FIT_RE = re.compile(
     r"\b(?:sqa|qa)\b|quality assurance|\btest(?:ing)?\s+engineer\b|\btest(?:er|ing)\b|"
     r"performance|load\s+test|release\s+engineer|network|\bnoc\b",
     re.I)
-NONTECH_RE = re.compile(r"talent|intern\b|internship|fellow|phd|finance|fp&a|sales|account (executive|director)|marketing|recruit|legal|counsel|attorney|payroll|accountant|policy|communications", re.I)
+NONTECH_RE = re.compile(r"talent|intern\b|internship|\bco-?op\b|fellow|phd|finance|fp&a|sales|account (executive|director)|marketing|recruit|legal|counsel|attorney|payroll|accountant|policy|communications", re.I)
 ENTRY_RE = re.compile(r"\b(entry|junior|jr\.?|new grad|graduate|early career|associate|apprentice|tier ?1|level ?1|i)\b|university|campus|rotational", re.I)
 # Tight NYC metro matching. A bare "NY" / "New York" is no longer enough
 # to count a job as metro: upstate and Long Island postings often use that.
@@ -174,17 +174,22 @@ _LONG_ISLAND_PLACES = (
     "port washington", "rockville centre", "rockville center", "roslyn",
     "syosset", "uniondale", "valley stream", "wantagh", "westbury", "woodbury",
 )
+# A bare "Suffolk County" / "Nassau County" (Adzuna "Place, X County") is Long
+# Island only when it stands alone, carries NY context, or follows a Long
+# Island place: "Boston, Suffolk County" is Massachusetts.
+_LI_COUNTY_CTX = r"(?:,?\s*(?:NY|N\.Y\.|New York|Long Island|(?:Nassau|Suffolk)\s+County)\b)"
 LONG_ISLAND_RE = _places_re(
     _LONG_ISLAND_PLACES,
-    _NY_CTX,
+    _LI_COUNTY_CTX,
     extra=(
-        r"\blong island\b(?!\s+city)|nassau\s+county|"
-        r"\bnassau[\s,]+(?:ny|n\.y\.|new york)\b|"
-        r"suffolk\s+county|\bsuffolk[\s,]+(?:ny|n\.y\.|new york)\b"
+        r"\blong island\b(?!\s+city)|"
+        r"(?:^|[;|•(]\s*)(?:nassau|suffolk)\s+county\b(?!\s*,\s*(?!ny\b|n\.y\.|new york\b)[A-Za-z])|"
+        r"\b(?:nassau|suffolk)(?:\s+county)?[\s,]+(?:ny|n\.y\.|new york)\b"
     ),
 )
 
-# Westchester and Rockland are NYC metro, not upstate.
+# Westchester and Rockland are near (not upstate) but outside NY Metro, which
+# is the five boroughs only; they are Regional and run 2 takes them by distance.
 _WESTCHESTER_PLACES = (
     "armonk", "bedford", "briarcliff", "briarcliff manor", "bronxville",
     "chappaqua", "cortlandt", "croton", "croton-on-hudson", "croton on hudson",
@@ -212,8 +217,9 @@ ROCKLAND_RE = _places_re(
     extra=r"rockland(?:\s+county)?",
 )
 
-# Nearby NJ in the actual metro area (Hudson, Bergen, Essex, plus Elizabeth).
-# Other NJ is tagged Regional, not metro. Jersey City and Hoboken may appear
+# Nearby NJ (Hudson, Bergen, Essex, plus Elizabeth). Like all NJ it is
+# Regional, not NY Metro; kept separate so Jersey City / Hoboken without an
+# NJ suffix are still recognized. Jersey City and Hoboken may appear
 # without an NJ suffix; Newark is too ambiguous and needs NJ context.
 _NEARBY_NJ_STANDALONE = ("jersey city", "hoboken")
 _NEARBY_NJ_PLACES = (
@@ -304,6 +310,18 @@ YEARS_CONTEXT_RE = re.compile(
     r"experience|\bexp\b|requir|must have|needed|\bneed\b|seeking|qualif|role needs",
     re.I,
 )
+# Separators between list items / clauses on one line (flattened ATS bullets),
+# and a comma that starts another years figure ("3+ years ..., 5+ preferred").
+CLAUSE_SEP_RE = re.compile(
+    r"\s[+•*]\s|\s[-–]\s|;|,(?=\s*(?:\d|" + "|".join(NUMW) + r")\b)",
+    re.I,
+)
+# Years in a tenure / benefits phrase, not an experience ask.
+BENEFIT_YEARS_BEFORE_RE = re.compile(r"\b(?:every|after|each|per|anniversary|tenure of)\s+$", re.I)
+BENEFIT_YEARS_AFTER_RE = re.compile(
+    r"\s*(?:&\s*every\b|thereafter\b|of\s+(?:continuous\s+)?(?:service|employment|tenure)\b|vesting\b)",
+    re.I,
+)
 AGE_CONTEXT_RE = re.compile(r"company|founded|history|old|ago|in business|track record", re.I)
 
 
@@ -342,6 +360,8 @@ def _years_scan(texts):
                 continue
             if AGE_CONTEXT_RE.search(after[:40]) and "experience" not in after[:40] and not re.search(r"\bexp\b", after[:40]):
                 continue
+            if BENEFIT_YEARS_BEFORE_RE.search(before[-24:]) or BENEFIT_YEARS_AFTER_RE.match(desc[m.end():m.end() + 40]):
+                continue  # tenure / benefits ("every 2 years thereafter"), not an ask
             low = _year_num(m.group("low"))
             high = _year_num(m.group("high") or m.group("high_sp"))
             if low is None or low > 20:
@@ -367,12 +387,22 @@ def _years_scan(texts):
             # "Preferred Qualifications" heading and hide a required 7+ years ask.
             pref_start = max(sent_start, m.start() - 120)
             pref_end = min(sent_end, m.end() + 120)
+            # Narrow to this list item / clause so a neighbouring item's
+            # "preferred" ("..., 5+ preferred" or "degree is preferred + Minimum
+            # 4 years") does not hide a required ask.
+            seps = [x.end() for x in CLAUSE_SEP_RE.finditer(desc, pref_start, m.start())]
+            if seps:
+                pref_start = max(seps)
+            nxt_sep = CLAUSE_SEP_RE.search(desc, m.end(), pref_end)
+            if nxt_sep:
+                pref_end = nxt_sep.start()
+            heading_pref = False
             if sent_start > 0 and desc[sent_start - 1] == "\n":
                 prev_nl = desc.rfind("\n", 0, sent_start - 1)
                 prev_line_start = prev_nl + 1 if prev_nl != -1 else 0
                 if sent_start - prev_line_start <= 80:
-                    pref_start = min(pref_start, prev_line_start)
-            if PREF_RE.search(desc[pref_start:pref_end]):
+                    heading_pref = bool(PREF_RE.search(desc[prev_line_start:sent_start]))
+            if heading_pref or PREF_RE.search(desc[pref_start:pref_end]):
                 continue
             if atmost:
                 # "up to N" is a ceiling, so the implied minimum is 0.
@@ -457,28 +487,161 @@ ENTRY_DESC_RE = re.compile(
     r"|\bearly[- ]career\b",
     re.I,
 )
+ENTRY_SCORE_DESC_RE = re.compile(r"new grad|entry[- ]level|early career|recent grad|graduating with", re.I)
 ENTRY_NEGATED_RE = re.compile(r"\bnot\s+(?:an?\s+)?$|\bno\s+$|\bnon[- ]?$", re.I)
+
+
+# A sentence that sends new grads elsewhere ("Recent graduate? Explore our
+# internship openings", "New grads: see our university careers page") is not
+# entry-level wording for this role.
+ENTRY_REDIRECT_RE = re.compile(
+    r"\bintern(?:s|ship|ships)?\b|\bco-?ops?\b|\buniversity\s+(?:recruiting|careers?|programs?|page|site|team|hiring)|"
+    r"\bcampus\s+(?:recruiting|careers?|programs?|page|site|hiring)|\bearly[- ]careers?\s+(?:page|site|programs?|team|portal)|"
+    r"\bother\s+(?:openings|roles|positions|opportunities)\b|\bcareers?\s+(?:page|site)\b",
+    re.I,
+)
+
+
+def _line_around(text, start, end):
+    left = text.rfind("\n", 0, start) + 1
+    right = text.find("\n", end)
+    return text[left:right if right != -1 else len(text)]
+
+
+def entry_desc_mention(desc, rx=None):
+    """True when the text has genuine entry-level / new-grad wording.
+
+    Skips negated mentions ("not an entry-level role") and redirects:
+    a "Recent graduate?" call-out, or a line pointing new grads to
+    internship, university, campus or careers pages.
+    """
+    desc = desc or ""
+    for m in (rx or ENTRY_DESC_RE).finditer(desc):
+        if ENTRY_NEGATED_RE.search(desc[max(0, m.start() - 12):m.start()]):
+            continue
+        if re.match(r"\s*\?", desc[m.end():m.end() + 3]):
+            continue  # "Recent graduate?" / "New grad?" call-out
+        if ENTRY_REDIRECT_RE.search(_line_around(desc, m.start(), m.end())):
+            continue
+        return True
+    return False
 
 
 def explicit_entry_level(title, desc=""):
     """True when the title or text says entry level / new grad / junior outright.
 
     "No experience required" also counts. "This is not an entry-level role"
-    does not.
+    does not, and neither does a line sending new grads to internship or
+    university pages.
     """
     if ENTRY_TITLE_RE.search(title or ""):
         return True
     desc = desc or ""
-    for m in ENTRY_DESC_RE.finditer(desc):
-        if not ENTRY_NEGATED_RE.search(desc[max(0, m.start() - 12):m.start()]):
-            return True
+    if entry_desc_mention(desc):
+        return True
     return bool(NO_EXPERIENCE_RE.search(desc))
+
+
+# ---- Security clearance (all runs) ----
+# Michael is a US citizen with no clearance and would like to obtain one.
+#   exclude  the posting needs a clearance you already hold: active / current /
+#            existing / interim Secret, Top Secret, TS/SCI, Public Trust or
+#            polygraph; "must possess/hold/have" one; "required to start";
+#            "(Cleared)", "Top Secret" or "TS/SCI" in the title. Wins over any
+#            obtain wording elsewhere in the posting.
+#   sponsor  "ability/able to obtain", "eligible for/to obtain", "willing to
+#            obtain/undergo", "will sponsor": sorted higher, note "clearance
+#            sponsored".
+#   flag     a preferred / a plus / may be required clearance (including
+#            "strongly preferred"), or any other clearance mention: kept with a note.
+# Public Trust is treated the same as Secret everywhere.
+_CLR_LEVEL = (
+    r"(?:(?:u\.?s\.?|dod|d\.o\.d\.|government|federal|doe|dhs)\s+)?(?:security\s+)?"
+    r"(?:top[- ]secret(?:\s*/\s*sci)?|secret|ts\s*/\s*sci|\bts\b|public[- ]trust|polygraph|\bpoly\b|"
+    r"q\s+clearance|l\s+clearance|(?:security\s+)?clearance)"
+)
+CLEARANCE_CTX_RE = re.compile(
+    r"clearance|polygraph|public[- ]trust|ts\s*/\s*sci|top[- ]secret|\bsecret\s+(?:level|security|clearance)\b",
+    re.I,
+)
+CLEARANCE_HELD_RE = re.compile(
+    r"\b(?:active|current|currently\s+held|existing|interim|in[- ]place)\s+"
+    r"(?:(?:and|or)\s+(?:active|current|interim|existing)\s+|or\s+higher\s+)?" + _CLR_LEVEL +
+    r"|\bmust\s+(?:currently\s+)?(?:possess|hold|have)\s+(?:and\s+(?:maintain|keep)\s+)?(?:an?\s+|the\s+)?"
+    r"(?:active\s+|current\s+|valid\s+)?" + _CLR_LEVEL +
+    r"|(?:clearance|polygraph|\bpoly\b|ts\s*/\s*sci|secret|public[- ]trust)\b[^.\n]{0,60}?\brequired\s+to\s+start\b(?!\s*:\s*(?:none|n/?a|no\b|not\s+applicable))"
+    r"|\bto\s+start\s*:\s*(?:top[- ]secret|secret|ts|public[- ]trust)",
+    re.I,
+)
+CLEARANCE_TITLE_RE = re.compile(r"\(cleared\)|\bcleared\b|top[- ]secret|\bts\s*/\s*sci\b", re.I)
+CLEARANCE_OBTAIN_RE = re.compile(
+    r"\b(?:ability|able|can)\s+to\s+(?:obtain|get|acquire|attain|be\s+granted)\b|\bcan\s+obtain\b|"
+    r"\beligib(?:le|ility)\s+(?:for|to\s+(?:obtain|receive|be\s+granted))\b|"
+    r"\bwilling(?:ness)?\s+to\s+(?:obtain|undergo|apply\s+for|submit\s+to)\b|"
+    r"\bwill\s+(?:sponsor|be\s+sponsored)\b|\bsponsor(?:ship)?\s+(?:for|of)\s+(?:an?\s+)?(?:security\s+)?clearance",
+    re.I,
+)
+CLEARANCE_PREF_RE = re.compile(
+    r"prefer|a\s+plus|is\s+a\s+plus|nice[- ]to[- ]have|desired|desirable|bonus|\bmay\s+be\s+required|advantage|ideally",
+    re.I,
+)
+CLEARANCE_SPONSOR_BONUS = 3
+
+
+def _clause_around(text, start, end):
+    """Sentence / list item around a match (stops at . ! ? newline, a literal
+    "\\n" left in some Adzuna text, and bullets)."""
+    left = 0
+    for m in re.finditer(r"[.!?\n•]|\\n|\s[-+*]\s", text[:start]):
+        if not _is_abbrev_period(text, m.start()):
+            left = m.end()
+    right = len(text)
+    for m in re.finditer(r"[.!?\n•]|\\n|\s[-+*]\s", text[end:]):
+        if not _is_abbrev_period(text, end + m.start()):
+            right = end + m.start()
+            break
+    return text[left:right]
+
+
+def clearance_status(title, desc=""):
+    """("exclude" | "sponsor" | "flag" | None, note) for security-clearance wording."""
+    title = title or ""
+    desc = desc or ""
+    if CLEARANCE_TITLE_RE.search(title):
+        return "exclude", "clearance already required"
+    if not CLEARANCE_CTX_RE.search(title + " " + desc):
+        return None, ""
+    held, preferred = False, False
+    for m in CLEARANCE_HELD_RE.finditer(desc):
+        clause = _clause_around(desc, m.start(), m.end())
+        if CLEARANCE_PREF_RE.search(clause):
+            preferred = True  # "Strong preference for active TS/SCI" is kept, flagged
+        else:
+            held = True
+    if held:
+        return "exclude", "clearance already required"
+    obtain = False
+    for m in CLEARANCE_OBTAIN_RE.finditer(desc):
+        clause = _clause_around(desc, m.start(), m.end())
+        if CLEARANCE_CTX_RE.search(clause) or re.search(r"\bsecret\b", clause, re.I):
+            obtain = True
+            break
+    if obtain:
+        return "sponsor", "clearance sponsored"
+    for m in CLEARANCE_CTX_RE.finditer(desc):
+        if CLEARANCE_PREF_RE.search(_clause_around(desc, m.start(), m.end())):
+            preferred = True
+            break
+    if preferred:
+        return "flag", "clearance preferred"
+    return "flag", "clearance mentioned"
 
 
 # ---- Degree requirement (run 3) ----
 BACHELOR_RE = re.compile(
     r"\bbachelor(?:'|’)?s?\b|\bb\.\s?s\.|\bb\.\s?a\.|\bb\.?\s?sc\b|\bbs\s*/\s*(?:ms|ba)\b|\bba\s*/\s*bs\b"
     r"|\b(?:bs|ba)\s+(?:degree|in)\b|\bundergraduate\s+degree\b"
+    r"|\b(?:bs|ba|b\.\s?s\.?|b\.\s?a\.?)\s*(?:or|and|/)\s*(?:ms|ma|m\.\s?s|m\.\s?a|master)"
     r"|\b(?:4|four)[- ]year\s+(?:college\s+|university\s+)?degree\b",
     re.I,
 )
@@ -510,13 +673,34 @@ TECH_FIELD_RE = re.compile(
 EQUIVALENT_RE = re.compile(r"\bor\s+(?:the\s+)?equivalent\b|equivalent\s+(?:\w+\s+){0,2}experience|in\s+lieu\s+of", re.I)
 
 
+_ABBREV_TAIL_RE = re.compile(r"(?:\bph|\bd|\bb\.?\s?sc|\bm\.?\s?sc|\betc|\bvs|\bincl|\bu\.s|\bjr|\bsr|\bno)$", re.I)
+
+
+def _is_abbrev_period(text, i):
+    """True when text[i] is a period inside an abbreviation (Ph.D., M.S., B.S., e.g., i.e., U.S.)."""
+    if i < 0 or i >= len(text) or text[i] != ".":
+        return False
+    # Single letter before the period: the B. / S. / M. / A. / e. / g. / i. pieces.
+    if i >= 1 and text[i - 1].isalpha() and (i < 2 or not text[i - 2].isalpha()):
+        return True
+    return bool(_ABBREV_TAIL_RE.search(text[max(0, i - 6):i]))
+
+
 def _sentence_bounds(text, start, end):
-    left = max(text.rfind(ch, 0, start) for ch in ".;!?\n•")
-    rights = [i for i in (text.find(ch, end) for ch in ".;!?\n•") if i != -1]
-    # Do not split on the periods inside B.S. / M.S.
-    while rights and text[min(rights) - 1:min(rights) + 1].lower() in ("b.", "s.", "m.", "a."):
-        nxt = min(rights)
-        rights = [i for i in (text.find(ch, nxt + 1) for ch in ".;!?\n•") if i != -1]
+    left = -1
+    for ch in ".;!?\n•":
+        i = text.rfind(ch, 0, start)
+        while ch == "." and i != -1 and _is_abbrev_period(text, i):
+            i = text.rfind(ch, 0, i)
+        left = max(left, i)
+    rights = []
+    for ch in ".;!?\n•":
+        i = text.find(ch, end)
+        # Do not split on the periods inside Ph.D. / M.S. / B.S. / e.g. / i.e.
+        while ch == "." and i != -1 and _is_abbrev_period(text, i):
+            i = text.find(ch, i + 1)
+        if i != -1:
+            rights.append(i)
     return left + 1, (min(rights) if rights else len(text))
 
 
@@ -1265,31 +1449,25 @@ def classify_scope(loc):
     Values: NYC, Regional, Upstate, Remote. No new fetch is implied; this
     only classifies a location string already on a posting.
 
-    NYC is the actual metro: the five boroughs (including Long Island City),
-    a bare New York/NYC label, nearby NJ (Hudson, Bergen, Essex and similar
-    towns), and Westchester/Rockland. Long Island (Nassau and Suffolk) is
-    Regional. Named upstate places and any other "City, NY" suffix are
-    Upstate, so a bare ", NY" is no longer treated as metro. Other NJ
-    (outside the nearby metro towns) is Regional. When NYC and another
-    region both appear, NYC wins so the stricter 2-year cap applies.
+    NYC (NY Metro) is the five boroughs only (including Long Island City)
+    or a bare New York/NYC label. Nearby NJ (Jersey City, Hoboken, Newark
+    and other Hudson/Bergen/Essex towns), Westchester, Rockland, Long Island
+    (Nassau and Suffolk) and all other NJ are Regional; run 2 picks them up
+    by distance. Named upstate places and any other "City, NY" suffix are
+    Upstate. When NYC and another region both appear (a posting that lists
+    NYC among several cities), NYC wins.
     Remote (including US-remote with no other region) keeps the 2-year rule.
     """
     loc = loc or ""
     lic = bool(LONG_ISLAND_CITY_RE.search(loc))
-    nyc = bool(
-        NYC_CORE_RE.search(loc)
-        or lic
-        or is_bare_nyc_label(loc)
-        or WESTCHESTER_RE.search(loc)
-        or ROCKLAND_RE.search(loc)
-        or NEARBY_NJ_RE.search(loc)
-    )
+    nyc = bool(NYC_CORE_RE.search(loc) or lic or is_bare_nyc_label(loc))
     long_island = bool(LONG_ISLAND_RE.search(loc)) and not lic
+    near = bool(WESTCHESTER_RE.search(loc) or ROCKLAND_RE.search(loc) or NEARBY_NJ_RE.search(loc))
     upstate_named = bool(UPSTATE_RE.search(loc))
-    other_nj = bool(NJ_RE.search(loc)) and not bool(NEARBY_NJ_RE.search(loc))
+    other_nj = bool(NJ_RE.search(loc))
     if nyc:
         return "NYC"
-    if long_island:
+    if long_island or near:
         return "Regional"
     if upstate_named or NY_SUFFIX_RE.search(loc):
         return "Upstate"
@@ -1484,11 +1662,19 @@ def _evaluate(j, wide=False):
         return None, "irrelevant title"
     if ai_training_gig(title, desc): return None, "irrelevant title"
     over, ylabel = years_req(title, desc)
-    # Regional (Long Island and farther NJ) skips the years cap. NYC metro
-    # (including nearby NJ and Westchester), Upstate, and Remote still drop
-    # when the minimum required years is above 2.
-    if over is not None and (wide or lc not in SCOPES_SKIP_EXPERIENCE):
-        return None, "experience"
+    # evaluate(): Regional (Long Island, Westchester/Rockland, NJ) skips the
+    # years cap; NYC, Upstate, and Remote drop a minimum above 2.
+    # evaluate_wide(): a minimum above 2 is dropped everywhere unless the
+    # posting has genuine entry-level wording (run 3 keeps those whatever
+    # years they state; runs 1 and 2 still apply their own caps).
+    if over is not None:
+        if wide and not explicit_entry_level(title, desc):
+            return None, "experience"
+        if not wide and lc not in SCOPES_SKIP_EXPERIENCE:
+            return None, "experience"
+    clr, clr_note = clearance_status(title, desc)
+    if clr == "exclude":
+        return None, "clearance"
     if unpaid(title, desc): return None, "pay"
     if per_task_pay(title, desc): return None, "pay"
     is_equity_only = equity_only(title, desc)
@@ -1501,7 +1687,7 @@ def _evaluate(j, wide=False):
     except Exception: age = None
     if age is not None and age > 182: return None, "older than 6 months"
     score, notes = 0, []
-    if ENTRY_RE.search(title) or re.search(r"new grad|entry[- ]level|early career|recent grad|graduating with", j["desc"], re.I):
+    if ENTRY_RE.search(title) or entry_desc_mention(j.get("desc") or "", ENTRY_SCORE_DESC_RE):
         score += 3; notes.append("entry-level / new grad")
     if ylabel:
         score += 1; notes.append(ylabel)
@@ -1510,6 +1696,10 @@ def _evaluate(j, wide=False):
         notes.append(f"asks {over}+ yrs")
     else:
         notes.append("no years req. found")
+    if clr == "sponsor":
+        score += CLEARANCE_SPONSOR_BONUS
+    if clr_note:
+        notes.append(clr_note)
     if j.get("desc_truncated"):
         score = max(0, score - 1)
         notes.append("description truncated")
@@ -1525,7 +1715,7 @@ def _evaluate(j, wide=False):
         j["salary"] = f"${pmin/1000:.0f}K–${pmax/1000:.0f}K"
         if pmax >= 150000: notes.append("top of range ≥$150K")
     cat = next(c for c, rx in CATS if re.search(rx, title if not j["source"].startswith("HN") else j["desc"][:250], re.I))
-    j.update(score=score, notes=", ".join(notes), category=cat, loc_class=lc, scope=lc)
+    j.update(score=score, notes=", ".join(notes), category=cat, loc_class=lc, scope=lc, clearance=clr)
     j.update(
         min_years=min_required_years(title, desc),
         entry_level=explicit_entry_level(title, desc),
@@ -1713,6 +1903,15 @@ ADZUNA_FULLTEXT_STOP = (
 )
 
 
+# The "Job Description" heading: title case, at the start of a line (or right
+# after a repeated heading), not followed by punctuation. A mid-sentence
+# "... in this job description, we encourage ..." is not a heading; cutting
+# there dropped the top of the posting.
+ADZUNA_DESC_HEADING_RE = re.compile(r"(?:^|(?<=\n)|(?<=Job Description))[ \t*#]*Job Description\b(?![ \t]*[,.;])")
+# Cached text cut at a mid-sentence "job description" by the old extractor.
+ADZUNA_BAD_CACHE_RE = re.compile(r"job description\b")
+
+
 def adzuna_numeric_id(job):
     i = str(job.get("id") or "")
     return i[3:] if i.startswith("az:") else i
@@ -1758,7 +1957,7 @@ def extract_adzuna_details_text(page_html):
     if not inner:
         return ""
     text = html_to_text(inner)
-    start = re.search(r"Job Description", text, re.I)
+    start = ADZUNA_DESC_HEADING_RE.search(text)
     if start:
         text = text[start.start():]
     cut = len(text)
@@ -1778,7 +1977,10 @@ def _cache_get(job_id):
     path = _cache_path(job_id)
     try:
         if os.path.isfile(path):
-            return open(path, encoding="utf-8").read()
+            body = open(path, encoding="utf-8").read()
+            if ADZUNA_BAD_CACHE_RE.match(body):
+                return None  # cut mid-sentence by the old extractor; fetch again
+            return body
     except OSError:
         return None
     return None
@@ -1882,9 +2084,10 @@ def enrich_adzuna_jobs(jobs, get_text_fn=None, cache=None, sleep_fn=None, use_di
 
 # ---- Three daily runs ----
 # nyc       NY metro class + US remote; minimum required years 2 or less (or none listed).
-# regional  not remote, within 50 miles of Midtown, not in nyc; 0 years, or none listed.
+# regional  not remote, within 50 miles of Midtown, not in nyc; minimum of 1 year or
+#           less, or none listed.
 # national  any other US on-site/hybrid job not in nyc or regional; no years listed, or
-#           explicit entry-level wording (with a minimum of 2 years or less); and a
+#           explicit entry-level wording (whatever years it states); and a
 #           required bachelor's or master's degree.
 # Runs are meant to go in this order about 15 minutes apart. A later run
 # never shows a job an earlier run included: it skips anything an earlier
@@ -1914,7 +2117,8 @@ def run_regional_ok(lead, ignore_degree=False):
         return False
     if not geo_util.within_radius(lead.get("miles")):
         return False
-    return lead.get("min_years") in (None, 0)
+    my = lead.get("min_years")
+    return my is None or my <= 1
 
 
 def run_national_ok(lead, ignore_degree=False):
@@ -1923,8 +2127,8 @@ def run_national_ok(lead, ignore_degree=False):
     loc = lead.get("location") or ""
     if lead.get("loc_class") == "Other" and lead.get("source") != "Adzuna" and not is_us_location(loc):
         return False
-    my = lead.get("min_years")
-    if not (my is None or (lead.get("entry_level") and my <= 2)):
+    # Genuine entry-level wording wins over any stated years.
+    if not (lead.get("min_years") is None or lead.get("entry_level")):
         return False
     if ignore_degree:
         return True

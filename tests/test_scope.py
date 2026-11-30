@@ -1,8 +1,9 @@
 """Scope classifier and scope-aware experience cap.
 
-Regional (Long Island and farther NJ) skips the years cap. NYC metro
-(including nearby NJ and Westchester), Upstate, and Remote still use the
-2-year minimum rule. No geographic fetching is involved.
+NY Metro ("NYC") is the five boroughs (plus Long Island City and a bare
+New York/NYC label). Nearby NJ, Westchester, Rockland, Long Island and other
+NJ are Regional; run 2 takes them by distance. In evaluate(), Regional skips
+the years cap; NYC, Upstate, and Remote use the 2-year minimum rule. No geographic fetching is involved.
 """
 import os
 import sys
@@ -31,8 +32,8 @@ class ClassifyScope(unittest.TestCase):
         self.assertEqual(fj.classify_scope("Hauppauge, NY"), "Regional")
         self.assertEqual(fj.classify_scope("Huntington, NY"), "Regional")
         self.assertEqual(fj.classify_scope("Suffolk County, NY"), "Regional")
-        self.assertEqual(fj.classify_scope("Jersey City, NJ"), "NYC")
-        self.assertEqual(fj.classify_scope("Newark, New Jersey"), "NYC")
+        self.assertEqual(fj.classify_scope("Jersey City, NJ"), "Regional")
+        self.assertEqual(fj.classify_scope("Newark, New Jersey"), "Regional")
         self.assertEqual(fj.classify_scope("Remote - USA"), "Remote")
         self.assertEqual(fj.classify_scope("Remote, United States"), "Remote")
 
@@ -53,10 +54,31 @@ class ClassifyScope(unittest.TestCase):
     def test_metro_still_matches(self):
         for loc in (
             "Brooklyn, NY", "Manhattan, NY", "New York, NY", "New York City",
-            "New York", "Jersey City, NJ", "White Plains, NY",
-            "Yonkers, NY", "Long Island City, NY", "Long Island City, Queens",
+            "New York", "Staten Island, NY", "Bronx, NY", "Queens, NY",
+            "Long Island City, NY", "Long Island City, Queens",
         ):
             self.assertEqual(fj.classify_scope(loc), "NYC", loc)
+
+    def test_nearby_nj_westchester_rockland_are_regional_not_metro(self):
+        for loc in (
+            "Jersey City, NJ", "Jersey City, Hudson County", "Hoboken",
+            "Newark, NJ, United States; Phoenix, AZ, United States",
+            "White Plains, NY", "Yonkers, NY", "Rye Brook, Westchester County",
+            "White Plains, Westchester County", "Nyack, NY", "Rockland County",
+        ):
+            self.assertEqual(fj.classify_scope(loc), "Regional", loc)
+            self.assertFalse(fj.on_nyc_page(fj.classify_scope(loc)), loc)
+
+    def test_nyc_listed_among_several_cities_is_metro(self):
+        self.assertEqual(fj.classify_scope("New York, NY; Jersey City, NJ"), "NYC")
+        self.assertEqual(fj.classify_scope("San Francisco, CA • New York, NY • United States"), "NYC")
+        self.assertEqual(fj.classify_scope("White Plains, NY; Brooklyn, NY"), "NYC")
+
+    def test_suffolk_county_massachusetts_is_not_long_island(self):
+        self.assertIsNone(fj.classify_scope("Boston, Suffolk County"))
+        self.assertEqual(fj.classify_scope("Melville, Suffolk County"), "Regional")
+        self.assertEqual(fj.classify_scope("Suffolk County"), "Regional")
+        self.assertEqual(fj.classify_scope("Rockville Centre, Nassau County"), "Regional")
 
     def test_long_island_city_is_metro_not_regional(self):
         self.assertEqual(fj.classify_scope("Long Island City, NY"), "NYC")
@@ -85,7 +107,7 @@ class ClassifyScope(unittest.TestCase):
 
     def test_loc_class_delegates_to_classify_scope(self):
         self.assertEqual(fj.loc_class("Hauppauge, NY"), "Regional")
-        self.assertEqual(fj.loc_class("Jersey City, NJ"), "NYC")
+        self.assertEqual(fj.loc_class("Jersey City, NJ"), "Regional")
         self.assertEqual(fj.loc_class("Albany, NY"), "Upstate")
 
 
@@ -99,7 +121,7 @@ class ScopeAwareExperience(unittest.TestCase):
         self.assertEqual(why, "experience")
 
     def test_nearby_nj_5_plus_is_dropped(self):
-        got, why = fj.evaluate(job(
+        got, why = fj.evaluate_wide(job(
             location="Jersey City, NJ",
             desc="5+ years of experience required.",
         ))
@@ -167,8 +189,7 @@ class EvaluateLocationTags(unittest.TestCase):
 
     def test_metro_examples_are_kept_as_nyc(self):
         for loc in (
-            "Brooklyn, NY", "New York, NY", "Jersey City, NJ",
-            "White Plains, NY", "Long Island City, NY",
+            "Brooklyn, NY", "New York, NY", "Long Island City, NY",
         ):
             got, why = fj.evaluate(job(location=loc))
             self.assertIsNotNone(got, why)
