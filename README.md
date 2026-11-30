@@ -120,4 +120,4 @@ Use this in place of the older "How this works" bullets. Those bullets still des
 
 ## Page
 
-The canvas generator and template live in `page/`. Unique leads are stored once (`JOBS`) and each run references them by index plus a per-run new flag. `KEEP_RUNS` is 3. Until this is merged, the daily routine still uses the box-local copies in `/workspace/job-leads-page`.
+The canvas generator and template live in `page/`. Unique leads are stored once (`JOBS`) and each run references them by index plus a per-run new flag. `KEEP_RUNS` is 3. The daily routine uses `page/update_canvas.py` from this repo.

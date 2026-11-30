@@ -1,6 +1,7 @@
-// Snapshot of the daily NYC Job Leads routine cell, for review in this repo.
-// Paths still point at the box-local page scripts under /workspace/job-leads-page.
-// Do not treat this copy as live until the routine is pointed at page/ after merge.
+// Historical snapshot of an earlier daily routine cell, for review in this repo.
+// This copy is not what the live routines execute. PAGE_DIR records the old
+// box-local page scripts; live runs use page/ in this repo.
+// Alert chat comes from TELEGRAM_CHAT_ID env.
 
 import { shell, read, writeFile } from "bot/box";
 import { readCanvas, writeCanvas } from "bot/pages";
@@ -10,7 +11,6 @@ const ROOT = "/workspace/job-leads";
 const PAGE_DIR = "/workspace/job-leads-page";
 const CANVAS_ID = "3cde3341-4865-491b-9039-0fea20af69a8";
 const PUBLIC_PAGE = "https://nyc-job-leads-gipd.pages.grok.bot/";
-const MIKE_CHAT = "758296528";
 const FETCH = "/home/box/scripts/job-leads-fetch.sh";
 const LIVE_SNAP = PAGE_DIR + "/live-current.canvas.tsx";
 const UPDATED = PAGE_DIR + "/updated.canvas.tsx";
@@ -28,6 +28,7 @@ function redact(s: string): string {
   return (s || "")
     .replace(/bot\d+:[A-Za-z0-9_-]+/g, "bot***")
     .replace(/TELEGRAM[A-Z_]*TOKEN[=:][^\s]+/gi, "TELEGRAM_***")
+    .replace(/TELEGRAM_CHAT_ID[=:][^\s]+/gi, "TELEGRAM_CHAT_ID=***")
     .replace(/ADZUNA_[A-Z_]*=[^\s]+/gi, "ADZUNA_***=***");
 }
 
@@ -107,11 +108,15 @@ async function notifyMike(reason: string): Promise<string> {
     "python3 - <<'PY'\n" +
       "import os, json, urllib.parse, urllib.request, sys\n" +
       "tok = os.environ.get('TELEGRAM_BOT_TOKEN')\n" +
+      "chat = os.environ.get('TELEGRAM_CHAT_ID')\n" +
       "if not tok:\n" +
       "    print('no TELEGRAM_BOT_TOKEN')\n" +
       "    raise SystemExit(1)\n" +
+      "if not chat:\n" +
+      "    print('no TELEGRAM_CHAT_ID')\n" +
+      "    raise SystemExit(1)\n" +
       "text = " + JSON.stringify(reason) + "\n" +
-      "data = urllib.parse.urlencode({'chat_id': '" + MIKE_CHAT + "', 'text': text}).encode()\n" +
+      "data = urllib.parse.urlencode({'chat_id': chat, 'text': text}).encode()\n" +
       "try:\n" +
       "    resp = json.load(urllib.request.urlopen('https://api.telegram.org/bot' + tok + '/sendMessage', data, timeout=20))\n" +
       "    print('ok' if resp.get('ok') else 'FAILED')\n" +
