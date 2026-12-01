@@ -230,7 +230,7 @@ class TitleCoverage(unittest.TestCase):
             "Lead QA Engineer",
             "Senior Test Engineer",
             "Senior Software Tester",
-            "Performance Engineer II",
+            "Performance Engineer 5",
             "Release Engineer III",
             "Director of Site Reliability",
             "Head of Security",
@@ -240,10 +240,18 @@ class TitleCoverage(unittest.TestCase):
 
     def test_level_i_and_junior_still_eligible(self):
         got = self.assert_kept("SRE I", "DevOps/Cloud")
-        self.assertIn("entry-level", got["notes"])
-        self.assert_dropped("SRE II", "senior title")
+        # A trailing I is a grade, not an entry-level declaration.
+        self.assertNotIn("entry-level", got["notes"])
+        self.assert_kept("SRE II", "DevOps/Cloud")
         self.assert_kept("QA Engineer I", "QA/Testing")
         self.assert_kept("Security Engineer I", "Security")
+        self.assert_kept("Systems Engineer 1", "Sysadmin/Linux")
+        self.assert_kept("Systems Engineer 2", "Sysadmin/Linux")
+        self.assert_kept("NOC Engineer, 12 Noon - 8 Pm", "Networking")
+        self.assert_dropped("Site Reliability Engineer 5", "senior title")
+        self.assert_dropped("Operations Engineer 3", "senior title")
+        self.assert_dropped("Security Engineer III", "senior title")
+        self.assert_dropped("QA Analyst IV", "senior title")
 
     def test_nontech_and_broad_performance_false_positives(self):
         for title in (
@@ -440,7 +448,8 @@ class TitleCoverage(unittest.TestCase):
         self.assert_dropped("Senior Systems Engineer", "senior title")
         self.assert_dropped("Staff Infrastructure Engineer", "senior title")
         self.assert_dropped("Lead Data Center Engineer", "senior title")
-        self.assert_dropped("Datacenter Engineer II", "senior title")
+        self.assert_kept("Datacenter Engineer II", "Hardware")
+        self.assert_dropped("Datacenter Engineer III", "senior title")
         self.assert_dropped(
             "Infrastructure Engineer", "experience",
             desc="This role needs 5+ years of experience with Linux.",
@@ -463,6 +472,7 @@ class TitleCoverage(unittest.TestCase):
             "Associate Technical Solutions Architect",
             "Solutions Architect I",
             "Cloud Solutions Architect I",
+            "Associate Solutions Architect II",
             "Solutions Architect, Associate",
             "Solutions Architect (Associate)",
         ]
@@ -487,7 +497,6 @@ class TitleCoverage(unittest.TestCase):
             ("Principal Solutions Architect", "No years stated."),
             ("Lead Solutions Architect", "No years stated."),
             ("Solutions Architect II", "No years stated."),
-            ("Associate Solutions Architect II", "Associate level. 1 year of experience."),
             ("Senior Associate Solutions Architect", "No years stated."),
             ("Systems Architect", "No years stated."),
         ):

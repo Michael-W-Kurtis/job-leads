@@ -182,7 +182,9 @@ class AdzunaExtract(unittest.TestCase):
             fj._cache_put("111", "job description, we encourage candidates to apply.")
             fj._cache_put("222", "Job Description Ship releases.")
             self.assertIsNone(fj._cache_get("111"))
-            self.assertEqual(fj._cache_get("222"), "Job Description Ship releases.")
+            self.assertEqual(fj._cache_get("222"), ("Job Description Ship releases.", {}))
+            fj._cache_put("333", "Ship releases.", source_id="518836")
+            self.assertEqual(fj._cache_get("333"), ("Ship releases.", {"source_id": "518836"}))
 
 
 if __name__ == "__main__":

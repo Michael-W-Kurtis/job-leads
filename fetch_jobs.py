@@ -71,10 +71,18 @@ RELEVANT = (
     + QA_TITLE + r"|" + RELEASE_TITLE + r"|" + SOLUTIONS_ARCHITECT_TITLE
 )
 TITLE_RE = re.compile(RELEVANT, re.I)
-SENIOR_RE = re.compile(r"\b(senior|sr\.?|staff|principal|lead|leader|manager|director|head|architect|vp|vice president|chief|ii|iii|iv)\b|managing", re.I)
+SENIOR_RE = re.compile(r"\b(senior|sr\.?|staff|principal|lead|leader|manager|director|head|architect|vp|vice president|chief|iii|iv)\b|managing", re.I)
+# Role word + level 3 or higher (Arabic or Roman). Levels 1, 2, I, and II stay eligible.
+SENIOR_LEVEL_RE = re.compile(
+    r"\b(?:engineers?|specialists?|analysts?|administrators?|admins?|"
+    r"technicians?|technologists?|consultants?|scientists?|architects?|"
+    r"associates?|officers?|operators?|programmers?|developers?|sre)\s*"
+    r"-?\s*(?:[3-9]|1[0-9]|viii|vii|iii|ix|iv|vi|[xv])\b",
+    re.I,
+)
 # Same seniority words except architect, so a junior solutions architect can pass.
 OTHER_SENIOR_RE = re.compile(
-    r"\b(senior|sr\.?|staff|principal|lead|leader|manager|director|head|vp|vice president|chief|ii|iii|iv)\b|managing",
+    r"\b(senior|sr\.?|staff|principal|lead|leader|manager|director|head|vp|vice president|chief|iii|iv)\b|managing",
     re.I)
 JUNIOR_SOLUTIONS_ARCHITECT_RE = re.compile(JUNIOR_SOLUTIONS_ARCHITECT, re.I)
 CODING_RE = re.compile(r"software|developer|\bswe\b|back[- ]?end|front[- ]?end|full[- ]?stack|mobile|\bios\b|android|machine learning|\bml\b|data scien|research (engineer|scientist)|applied scientist|data engineer|analytics engineer|programmer|compiler|web engineer|game|firmware|kernel|product engineer|member of technical staff", re.I)
@@ -92,7 +100,7 @@ FIT_RE = re.compile(
     r"performance|load\s+test|release\s+engineer|network|\bnoc\b",
     re.I)
 NONTECH_RE = re.compile(r"talent|intern\b|internship|\bco-?op\b|fellow|phd|finance|fp&a|sales|account (executive|director)|marketing|recruit|legal|counsel|attorney|payroll|accountant|policy|communications", re.I)
-ENTRY_RE = re.compile(r"\b(entry|junior|jr\.?|new grad|graduate|early career|associate|apprentice|tier ?1|level ?1|i)\b|university|campus|rotational", re.I)
+ENTRY_RE = re.compile(r"\b(entry|junior|jr\.?|new grad|graduate|early career|associate|apprentice|tier ?1|level ?1)\b|university|campus|rotational", re.I)
 # Tight NYC metro matching. A bare "NY" / "New York" is no longer enough
 # to count a job as metro: upstate and Long Island postings often use that.
 REMOTE_RE = re.compile(r"remote|anywhere|distributed", re.I)
@@ -310,6 +318,21 @@ YEARS_CONTEXT_RE = re.compile(
     r"experience|\bexp\b|requir|must have|needed|\bneed\b|seeking|qualif|role needs",
     re.I,
 )
+# "5+ years in analytics", "5+ years across SRE", "3+ years supporting customers",
+# "3+ years building services", "3+ years under your belt".
+YEARS_CONTEXT_AFTER_RE = re.compile(
+    r"^\s*(?:of\s+)?(?:experience|\bexp\b|across\b|building\b|supporting\b|under\s+your\s+belt)\b"
+    r"|^\s*in\b(?!\s+a\s+row\b)",
+    re.I,
+)
+# "ideally with 5+ years" / "ideally 5+ years" is preferred. A later
+# "ideally at SaaS" on the same bullet does not hide a required ask.
+IDEALLY_BEFORE_RE = re.compile(r"\bideally(?:\s+with)?\s+$", re.I)
+# "five years of experience in lieu of the degree" is an education substitute, not a years ask.
+LIEU_DEGREE_RE = re.compile(
+    r"(?:in\s+lieu\s+of|instead\s+of)\s+(?:a\s+|the\s+|your\s+|an\s+)?(?:\w+[\'’]?\s+){0,3}degree",
+    re.I,
+)
 # Separators between list items / clauses on one line (flattened ATS bullets),
 # and a comma that starts another years figure ("3+ years ..., 5+ preferred").
 CLAUSE_SEP_RE = re.compile(
@@ -342,11 +365,31 @@ def _eligible_years_label(low, high, plus, atmost):
     return f"asks {low} yr" if low == 1 else f"asks {low} yrs"
 
 
+def _years_bullet_start(desc, start):
+    """True when the years mention starts a bullet (e.g. "- 5+ years in analytics")."""
+    line_start = desc.rfind("\n", 0, start) + 1
+    prefix = desc[line_start:start]
+    return bool(re.fullmatch(r"\s*[-*•–·]+\s*", prefix))
+
+
+def _years_has_context(desc, m):
+    after = desc[m.end():m.end() + 90]
+    before = desc[max(0, m.start() - 80):m.start()]
+    matched = m.group(0)
+    if YEARS_CONTEXT_RE.search(matched) or YEARS_CONTEXT_RE.search(after) or YEARS_CONTEXT_RE.search(before):
+        return True
+    if YEARS_CONTEXT_AFTER_RE.search(after):
+        return True
+    return _years_bullet_start(desc, m.start())
+
+
 def _years_scan(texts):
     """Collect required-years mentions: (over, kept).
 
     over lists minimums above 2; kept lists (low, high, plus, atmost) tuples
     for asks whose minimum is 2 or less. Preferred-only mentions are skipped.
+    Years in lieu of a degree, benefits/tenure phrases, and company-age
+    lines are skipped.
     """
     over, kept = [], []
     for desc in texts:
@@ -355,8 +398,7 @@ def _years_scan(texts):
         for m in YEARS_REQ_RE.finditer(desc):
             after = desc[m.end():m.end() + 90].lower()
             before = desc[max(0, m.start() - 80):m.start()].lower()
-            matched = m.group(0).lower()
-            if not (YEARS_CONTEXT_RE.search(matched) or YEARS_CONTEXT_RE.search(after) or YEARS_CONTEXT_RE.search(before)):
+            if not _years_has_context(desc, m):
                 continue
             if AGE_CONTEXT_RE.search(after[:40]) and "experience" not in after[:40] and not re.search(r"\bexp\b", after[:40]):
                 continue
@@ -381,6 +423,10 @@ def _years_scan(texts):
             nxt = [desc.find(ch, m.end()) for ch in ".!?\n"]
             nxt = [i for i in nxt if i != -1]
             sent_end = min(nxt) + 1 if nxt else min(len(desc), m.end() + 80)
+            if LIEU_DEGREE_RE.search(desc[sent_start:sent_end]):
+                continue  # "N years of experience in lieu of a degree"
+            if IDEALLY_BEFORE_RE.search(desc[max(0, m.start() - 24):m.start()]):
+                continue
             # Only treat this mention as preferred if "preferred" is near it.
             # Greenhouse (and similar) list items often have no periods, so the
             # "sentence" can run from an earlier period through a later
@@ -479,7 +525,7 @@ def min_required_years(*texts):
 # (it is also a mid-level grade at many companies).
 ENTRY_TITLE_RE = re.compile(
     r"\b(?:entry[- ]?level|entry|junior|jr\.?|new[- ]grad(?:uate)?|early[- ]career|apprentice(?:ship)?|trainee)\b"
-    r"|\b(?:level|tier)\s*(?:1|i)\b|\s(?:i|1)\s*$",
+    r"|\b(?:level|tier)\s*(?:1|i)\b",
     re.I,
 )
 ENTRY_DESC_RE = re.compile(
@@ -532,7 +578,9 @@ def explicit_entry_level(title, desc=""):
 
     "No experience required" also counts. "This is not an entry-level role"
     does not, and neither does a line sending new grads to internship or
-    university pages.
+    university pages. A trailing level I or 1 in the title is not enough
+    on its own: it is a grade, not an entry-level declaration, and must
+    not override a years cap.
     """
     if ENTRY_TITLE_RE.search(title or ""):
         return True
@@ -996,13 +1044,17 @@ def coding_excluded(title, desc=""):
     return True
 
 def senior_excluded(title):
-    """True for senior/staff/lead/architect titles.
+    """True for senior/staff/lead/architect titles and level 3+.
 
     Architect stays in that set. The exception is a solutions architect title
     with an explicit junior marker (associate, junior, jr, new grad, early
     career, entry-level, apprentice, or level I). Missing years in the ad
     do not create that exception. Another seniority word still excludes it.
+    A role word followed by 1, 2, I, or II stays eligible; 3, 4, 5, III,
+    IV, and higher are senior.
     """
+    if SENIOR_LEVEL_RE.search(title or ""):
+        return True
     if not SENIOR_RE.search(title):
         return False
     if JUNIOR_SOLUTIONS_ARCHITECT_RE.search(title) and not OTHER_SENIOR_RE.search(title):
@@ -1096,7 +1148,7 @@ ADZUNA_REMOTE_MAX_PAGES = 1
 # Retry-After header when it is at most ADZUNA_RETRY_MAX_WAIT (longer: do not retry).
 ADZUNA_RETRY_WAIT = 5.0
 ADZUNA_RETRY_MAX_WAIT = 30.0
-ADZUNA_FULLTEXT_MAX = 40
+ADZUNA_FULLTEXT_MAX = None  # no cap: fetch every cheap-filter hit; tests may pass a numeric limit
 ADZUNA_FULLTEXT_PAUSE = 0.4
 ADZUNA_DETAILS = "https://www.adzuna.com/details/{id}"
 ADZUNA_CACHE = os.path.join(HERE, ".adzuna-cache")
@@ -1612,6 +1664,28 @@ def is_us_remote(*texts):
         return False
     return True
 
+# Careerpilot-feed Adzuna ads (source IDs 518836 / 518837) often strip the
+# years requirement and leave only a rewritten summary. Drop them when the
+# ad is not explicitly entry-level and the salary floor is at least $120K.
+CAREERPILOT_SOURCE_IDS = frozenset({"518836", "518837"})
+CAREERPILOT_SALARY_FLOOR = 120000
+
+
+def careerpilot_hidden_experience(j, title, desc="", pmin=None):
+    """True when a high-pay careerpilot-feed ad hid its years requirement."""
+    if (j.get("source") or "") != "Adzuna":
+        return False
+    if str(j.get("adzuna_source_id") or "") not in CAREERPILOT_SOURCE_IDS:
+        return False
+    if explicit_entry_level(title, desc):
+        return False
+    if pmin is None:
+        pmin, _pmax = parse_pay(j.get("salary") or "")
+        if pmin is None:
+            pmin, _pmax = parse_pay(desc or "")
+    return pmin is not None and pmin >= CAREERPILOT_SALARY_FLOOR
+
+
 def evaluate(j):
     """NYC-page evaluation (run 1). Non-NY/NJ, non-remote locations are dropped."""
     return _evaluate(j, wide=False)
@@ -1683,6 +1757,8 @@ def _evaluate(j, wide=False):
         if j["salary"]: pmin, pmax = parse_pay(j["salary"])
         if pmin is None: pmin, pmax = parse_pay(desc)
         if pmin is not None and pmin >= 150000: return None, "pay"
+    if over is None and ylabel is None and careerpilot_hidden_experience(j, title, desc, pmin):
+        return None, "experience"
     try: age = (datetime.now(timezone.utc).date() - datetime.strptime(j["posted"], "%Y-%m-%d").date()).days
     except Exception: age = None
     if age is not None and age > 182: return None, "older than 6 months"
@@ -1973,23 +2049,41 @@ def _cache_path(job_id):
     return os.path.join(ADZUNA_CACHE, safe + ".txt")
 
 
+ADZUNA_CACHE_META_RE = re.compile(r"^#adzuna-meta:source_id=(?P<source_id>\d+)\n")
+
+
+def extract_adzuna_source_id(page_html):
+    """Publisher source_id from an Adzuna details page, or None."""
+    m = re.search(r'"source_id"\s*:\s*"(\d+)"', page_html or "")
+    return m.group(1) if m else None
+
+
 def _cache_get(job_id):
+    """Return (text, meta) from disk, or None. meta may include source_id."""
     path = _cache_path(job_id)
     try:
         if os.path.isfile(path):
-            body = open(path, encoding="utf-8").read()
+            with open(path, encoding="utf-8") as f:
+                body = f.read()
+            meta = {}
+            m = ADZUNA_CACHE_META_RE.match(body)
+            if m:
+                body = body[m.end():]
+                meta["source_id"] = m.group("source_id")
             if ADZUNA_BAD_CACHE_RE.match(body):
                 return None  # cut mid-sentence by the old extractor; fetch again
-            return body
+            return body, meta
     except OSError:
         return None
     return None
 
 
-def _cache_put(job_id, body):
+def _cache_put(job_id, body, source_id=None):
     try:
         os.makedirs(ADZUNA_CACHE, exist_ok=True)
-        open(_cache_path(job_id), "w", encoding="utf-8").write(body)
+        prefix = f"#adzuna-meta:source_id={source_id}\n" if source_id else ""
+        with open(_cache_path(job_id), "w", encoding="utf-8") as f:
+            f.write(prefix + body)
     except OSError:
         pass
 
@@ -2008,37 +2102,78 @@ def adzuna_get_html(url, timeout=30):
         return r.read().decode("utf-8", "replace")
 
 
+def _apply_source_id(job, source_id):
+    if source_id:
+        job["adzuna_source_id"] = source_id
+
+
+def _unpack_fulltext_cache(entry):
+    if entry is None:
+        return None, None
+    if isinstance(entry, dict):
+        return entry.get("text"), entry.get("source_id")
+    return entry, None  # older in-process cache stored a bare string
+
+
 def fetch_adzuna_fulltext(job, get_text_fn=None, cache=None, sleep_fn=None, use_disk=True):
     """Return full posting text for an Adzuna job, or None if it cannot be fetched.
 
     Tries /details/{id} first (no API key, no query string). Never logs URLs.
-    cache is an in-process dict (job id -> text or None). Successful fetches
-    are also stored under .adzuna-cache/ so a job is retrieved at most once.
+    cache is an in-process dict (job id -> {text, source_id}). Successful
+    fetches are also stored under .adzuna-cache/ so a job is retrieved at
+    most once. Never logs URLs or credentials.
     """
     jid = adzuna_numeric_id(job)
     if not jid or jid == "None":
         return None
     if cache is not None and jid in cache:
-        return cache[jid]
+        text, sid = _unpack_fulltext_cache(cache[jid])
+        _apply_source_id(job, sid)
+        return text
     if use_disk:
         hit = _cache_get(jid)
         if hit:
+            text, meta = hit
+            sid = meta.get("source_id")
+            if not sid:
+                # Upgrade a pre-meta cache entry so careerpilot source IDs
+                # are available; keep the stored text if the fetch fails.
+                getter = get_text_fn or adzuna_get_html
+                try:
+                    page = getter(ADZUNA_DETAILS.format(id=jid))
+                    sid = extract_adzuna_source_id(page)
+                    upgraded = extract_adzuna_details_text(page)
+                    if upgraded:
+                        text = upgraded
+                    if sid:
+                        _cache_put(jid, text, sid)
+                except Exception:
+                    sid = None
+                if sleep_fn is not None:
+                    sleep_fn()
+                elif get_text_fn is None:
+                    time.sleep(ADZUNA_FULLTEXT_PAUSE)
+            _apply_source_id(job, sid)
             if cache is not None:
-                cache[jid] = hit
-            return hit
+                cache[jid] = {"text": text, "source_id": sid}
+            return text
     getter = get_text_fn or adzuna_get_html
     text = None
+    sid = None
     try:
         page = getter(ADZUNA_DETAILS.format(id=jid))
         text = extract_adzuna_details_text(page)
+        sid = extract_adzuna_source_id(page)
         if not text:
             text = None
     except Exception:
         text = None
+        sid = None
+    _apply_source_id(job, sid)
     if cache is not None:
-        cache[jid] = text
+        cache[jid] = {"text": text, "source_id": sid} if text else None
     if text and use_disk:
-        _cache_put(jid, text)
+        _cache_put(jid, text, sid)
     if sleep_fn is not None:
         sleep_fn()
     elif get_text_fn is None:
@@ -2049,12 +2184,12 @@ def fetch_adzuna_fulltext(job, get_text_fn=None, cache=None, sleep_fn=None, use_
 def enrich_adzuna_jobs(jobs, get_text_fn=None, cache=None, sleep_fn=None, use_disk=True, log=None, limit=None):
     """Fetch full text for Adzuna jobs that already passed cheap filters.
 
-    Jobs beyond `limit` (default ADZUNA_FULLTEXT_MAX), in lowest-score order,
-    are marked description-truncated without a fetch. Failed fetches are also
-    marked truncated and scored later in evaluate().
+    If `limit` is None, every job is fetched. A numeric limit marks
+    lowest-score overflow as description-truncated without a fetch.
+    Failed fetches are also marked truncated and scored later in evaluate().
     """
     log = (lambda *_: None) if log is None else log
-    cap = ADZUNA_FULLTEXT_MAX if limit is None else limit
+    cap = len(jobs) if limit is None else limit
     cache = {} if cache is None else cache
     ranked = sorted(jobs, key=lambda j: -j.get("score", 0))
     to_fetch, skipped = ranked[:cap], ranked[cap:]
@@ -2090,17 +2225,18 @@ def enrich_adzuna_jobs(jobs, get_text_fn=None, cache=None, sleep_fn=None, use_di
 #           explicit entry-level wording (whatever years it states); and a
 #           required bachelor's or master's degree.
 # Runs are meant to go in this order about 15 minutes apart. A later run
-# never shows a job an earlier run included: it skips anything an earlier
-# run's rules would take from its own pool, and anything recorded in today's
-# run record (.runs/YYYY-MM-DD.json) by an earlier run, by id or by the same
-# company + title (another office of the same posting). If an earlier run
-# failed and left no record, the rule check still applies.
+# never shows a job an earlier run already evaluated: it skips anything an
+# earlier run's rules would take, anything an earlier run recorded today as
+# included or rejected (by id or company + title), and NYC Metro or
+# within-50-mile jobs that belong to run 1 or 2 even when their years ask
+# would have excluded them from those runs. If an earlier run failed and
+# left no record, the rule check still applies.
 RUN_ORDER = ("nyc", "regional", "national")
 RUN_LABELS = {"nyc": "NYC Metro + Remote", "regional": "Within 50 Miles", "national": "National"}
 NATIONAL_MAX_LEADS = 75
 # Full-text page fetches (adzuna.com details pages, cached; not API calls).
-# National needs more: the degree ask is almost never in the search snippet.
-RUN_FULLTEXT_MAX = {"nyc": ADZUNA_FULLTEXT_MAX, "regional": ADZUNA_FULLTEXT_MAX, "national": 150}
+# Every cheap-filter hit is fetched; there is no per-run cap.
+RUN_FULLTEXT_MAX = {"nyc": None, "regional": None, "national": None}
 RUNS_DIR_NAME = ".runs"
 RUN_RECORD_KEEP_DAYS = 14
 
@@ -2122,12 +2258,17 @@ def run_regional_ok(lead, ignore_degree=False):
 
 
 def run_national_ok(lead, ignore_degree=False):
-    if lead.get("loc_class") == "Remote":
+    # NYC metro and US remote belong to run 1; within 50 miles belongs to
+    # run 2. Those jobs do not fall through to national even when years or
+    # a trailing "I" would have excluded them from the earlier run.
+    if lead.get("loc_class") in NYC_PAGE_SCOPES:
+        return False
+    if geo_util.within_radius(lead.get("miles")):
         return False
     loc = lead.get("location") or ""
     if lead.get("loc_class") == "Other" and lead.get("source") != "Adzuna" and not is_us_location(loc):
         return False
-    # Genuine entry-level wording wins over any stated years.
+    # Genuine entry-level wording wins over any stated years (national only).
     if not (lead.get("min_years") is None or lead.get("entry_level")):
         return False
     if ignore_degree:
@@ -2164,20 +2305,29 @@ def load_run_record(day, here=None):
         return {}
 
 
-def save_run_record(day, run, leads, status, here=None):
-    """Add this run's included ids and company+title keys to today's record (atomic write)."""
+def _record_ids_and_keys(leads):
+    ids, keys = [], []
+    for l in leads or []:
+        ids.extend(l.get("twin_ids") or [l["id"]])
+        keys.append(list(_ct_key(l)))
+    return ids, keys
+
+
+def save_run_record(day, run, leads, status, here=None, rejected=None):
+    """Add this run's included and rejected ids/keys to today's record (atomic write)."""
     path = run_record_path(day, here)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     rec = load_run_record(day, here)
-    ids = []
-    for l in leads:
-        ids.extend(l.get("twin_ids") or [l["id"]])
+    ids, keys = _record_ids_and_keys(leads)
+    rids, rkeys = _record_ids_and_keys(rejected)
     rec[run] = {
         "at": datetime.now().isoformat(timespec="minutes"),
         "status": status,
         "count": len(leads),
         "ids": ids,
-        "keys": [list(_ct_key(l)) for l in leads],
+        "keys": keys,
+        "rejected_ids": rids,
+        "rejected_keys": rkeys,
     }
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
@@ -2193,17 +2343,20 @@ def select_for_run(run, pool, record):
     """Split an evaluated, deduped pool into this run's leads and exclusion counts.
 
     Returns (kept, info). info has excluded_rule (an earlier run's rules take
-    the lead), excluded_recorded (an earlier run recorded it today, by id or
-    company+title), excluded_twin (same company+title as a lead an earlier
-    run takes from this pool), later_or_none, and earlier_runs_missing (earlier
-    runs with no record today; their rules were still applied).
+    the lead), excluded_recorded (an earlier run recorded it today as
+    included or rejected, by id or company+title), excluded_twin (same
+    company+title as a lead an earlier run takes from this pool),
+    later_or_none, and earlier_runs_missing (earlier runs with no record
+    today; their rules were still applied).
     """
     earlier = RUN_ORDER[:RUN_ORDER.index(run)]
     rec_ids, rec_keys = set(), set()
     for r in earlier:
         e = record.get(r) or {}
         rec_ids.update(e.get("ids") or [])
+        rec_ids.update(e.get("rejected_ids") or [])
         rec_keys.update(tuple(k) for k in (e.get("keys") or []))
+        rec_keys.update(tuple(k) for k in (e.get("rejected_keys") or []))
     assigned = [(l, assign_run(l)) for l in pool]
     earlier_keys = {_ct_key(l) for l, a in assigned if a in earlier}
     info = {"excluded_rule": 0, "excluded_recorded": 0, "excluded_twin": 0, "later_or_none": 0,
@@ -2280,6 +2433,10 @@ def main(argv=None):
     # HN Who-is-hiring disabled: free-text posts were mostly coding roles and too noisy to filter.
     stats = {"run": run, "sources": {}, "rejected": {}, "boards_ok": [], "boards_failed": 0, "postings_scanned": 0}
     pool = []
+    evaluated_out = []
+    def _note_eval_reject(j, why):
+        if why in {"experience", "pay", "clearance"} and j.get("id"):
+            evaluated_out.append(j)
     for src, tok, jobs in results:
         s = stats["sources"].setdefault(src, {"boards_ok": 0, "postings": 0, "leads": 0})
         if jobs is None: stats["boards_failed"] += 1; continue
@@ -2289,7 +2446,9 @@ def main(argv=None):
             if excluded_company(j["company"], tok) or j["company"].strip().lower() in EXCLUDE_COMPANIES or tok in EXCLUDE_COMPANIES:
                 _bump(stats["rejected"], "excluded company"); continue
             r, why = evaluate_wide(j)
-            if not r: _bump(stats["rejected"], why)
+            if not r:
+                _bump(stats["rejected"], why)
+                _note_eval_reject(j, why)
             else: pool.append(r)
     try:
         az = fetch_adzuna(run=run)
@@ -2322,14 +2481,14 @@ def main(argv=None):
             r, why = evaluate_wide(j)
             if not r:
                 _bump(stats["rejected"], why)
+                _note_eval_reject(j, why)
                 continue
             # Spend full-text fetches only on hits this run could show (degree
             # ignored, since search snippets rarely include it).
             (cheap if assign_run(r, ignore_degree=True) == run else rest).append(r)
         cheap.sort(key=lambda x: -x["score"])
-        limit = RUN_FULLTEXT_MAX[run]
-        enrich_adzuna_jobs(cheap, log=lambda m: None, limit=limit)
-        s["fulltext_attempts"] = min(len(cheap), limit)
+        enrich_adzuna_jobs(cheap, log=lambda m: None)
+        s["fulltext_attempts"] = len(cheap)
         s["fulltext_ok"] = sum(1 for j in cheap if j.get("source") == "Adzuna" and not j.get("desc_truncated"))
         s["fulltext_truncated"] = sum(1 for j in cheap if j.get("desc_truncated"))
         for j in cheap:
@@ -2337,6 +2496,7 @@ def main(argv=None):
             r, why = evaluate_wide(j)
             if not r:
                 _bump(stats["rejected"], why)
+                _note_eval_reject(j, why)
                 continue
             pool.append(r)
         pool.extend(rest)
@@ -2351,6 +2511,10 @@ def main(argv=None):
     today = datetime.now().strftime("%Y-%m-%d")
     record = load_run_record(today)
     uniq, excl = select_for_run(run, all_kept, record)
+    kept_ids = {l["id"] for l in uniq}
+    for l in all_kept:
+        if l["id"] not in kept_ids and assign_run(l) is None:
+            evaluated_out.append(l)
     if run != "nyc":
         # Same company + title in several offices (e.g. one requisition in 14
         # Virginia towns) becomes one row with "also ..." in the notes.
@@ -2384,7 +2548,7 @@ def main(argv=None):
         for k in ("desc", "lat", "lon", "area"):
             l.pop(k, None)
     _write_json(state_path, seen)
-    save_run_record(today, run, uniq, az["status"])
+    save_run_record(today, run, uniq, az["status"], rejected=evaluated_out)
     stats.update(run_at=datetime.now().isoformat(timespec="minutes"), seconds=round(time.time() - t0, 1),
                  leads=len(uniq), new=sum(l["new"] for l in uniq), first_run=first_run,
                  label=RUN_LABELS[run])
