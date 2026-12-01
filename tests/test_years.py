@@ -292,5 +292,127 @@ class NetworkingTitles(unittest.TestCase):
         self.assertIsNotNone(fj.evaluate(job("NOC Network Security Engineer"))[0])
 
 
+class WidenedYearsPhrases(unittest.TestCase):
+    def test_years_in_across_supporting_building(self):
+        self.assertEqual(fj.years_req("Analyst", "- 5+ years in analytics, strategy and operations")[0], 5)
+        self.assertEqual(fj.years_req("SRE", "Have 5+ years across infrastructure engineering, SRE, or platform.")[0], 5)
+        self.assertEqual(fj.years_req("Support Engineer", "You've spent 3+ years supporting enterprise customers.")[0], 3)
+        self.assertEqual(fj.years_req("Engineer", "3+ years building production services in Go.")[0], 3)
+        self.assertEqual(fj.years_req("Support Engineer", "3+ years under your belt with Linux, Docker and Kubernetes.")[0], 3)
+
+    def test_bullet_start_without_the_word_experience(self):
+        over, label = fj.years_req("QA Engineer", "Requirements:\n- 3+ years in software quality assurance")
+        self.assertEqual(over, 3)
+        self.assertIsNone(label)
+
+    def test_ideally_is_preferred(self):
+        over, label = fj.years_req(
+            "Platform Engineer",
+            "Proficient in TypeScript and/or Go, ideally with 5+ years building production services.",
+        )
+        self.assertIsNone(over)
+        self.assertIsNone(label)
+        # "ideally" later in the bullet (workplace, not the years) does not hide a required ask.
+        over, label = fj.years_req(
+            "Platform Engineer",
+            "Have 5+ years across infrastructure engineering, SRE, or platform, ideally at a SaaS company.",
+        )
+        self.assertEqual(over, 5)
+        self.assertIsNone(label)
+
+    def test_years_in_a_row_is_not_an_ask(self):
+        over, label = fj.years_req(
+            "Security Engineer, Threat Intelligence",
+            "We've earned a spot on the Forbes Cloud 100 for four years in a row and teamed up with partners.",
+        )
+        self.assertIsNone(over)
+        self.assertIsNone(label)
+
+    def test_lieu_of_degree_is_not_a_years_ask(self):
+        over, label = fj.years_req(
+            "Junior Database Engineer",
+            "Bachelor's degree in a technical discipline, or five years of database engineering experience in lieu of the degree.",
+        )
+        self.assertIsNone(over)
+        self.assertIsNone(label)
+        over, label = fj.years_req(
+            "Systems Administrator",
+            "A bachelor's degree, or 4 years of experience instead of a degree.",
+        )
+        self.assertIsNone(over)
+        self.assertIsNone(label)
+        # A real years ask still counts when a degree is also required.
+        self.assertEqual(
+            fj.years_req("SRE", "3+ years of experience required. Bachelor's degree in CS required.")[0],
+            3,
+        )
+
+    def test_benefits_and_company_age_are_still_ignored(self):
+        self.assertEqual(
+            fj.years_req("Support Specialist", "Paid month off after 4 years & every 2 years thereafter"),
+            (None, None),
+        )
+        self.assertEqual(
+            fj.years_req("Engineer", "We've been automating processes for more than 25 years and have proven expertise."),
+            (None, None),
+        )
+
+
+class CareerpilotFeed(unittest.TestCase):
+    def _job(self, **kw):
+        j = job("Business Systems Analyst", source="Adzuna", id="az:1", company="Aramco",
+                salary=kw.pop("salary", "$125,000–$175,000"), desc=kw.pop("desc", "Analyze enterprise systems."))
+        j.update(kw)
+        return j
+
+    def test_high_salary_careerpilot_ad_without_years_is_dropped(self):
+        j = self._job(adzuna_source_id="518836")
+        got, why = fj.evaluate(j)
+        self.assertIsNone(got)
+        self.assertEqual(why, "experience")
+        self.assertTrue(fj.careerpilot_hidden_experience(j, j["title"], j["desc"]))
+
+    def test_salary_below_floor_and_entry_level_stay(self):
+        low = self._job(company="Hunter Douglas", title="EPM Financial System Administrator",
+                        salary="$115,000–$145,000", adzuna_source_id="518836")
+        got, why = fj.evaluate(low)
+        self.assertIsNotNone(got, why)
+        year_up = self._job(company="Year Up United", title="Entry-Level Desktop Support Trainee",
+                            salary="$125,000–$140,000", adzuna_source_id="518836",
+                            desc="Paid training program for new grads.")
+        got, why = fj.evaluate(year_up)
+        self.assertIsNotNone(got, why)
+        synnex = self._job(company="TD Synnex", title="Field IT Support Technician",
+                           salary="$70,000–$95,000", adzuna_source_id="518837")
+        got, why = fj.evaluate(synnex)
+        self.assertIsNotNone(got, why)
+
+    def test_other_source_ids_are_untouched(self):
+        j = self._job(adzuna_source_id="504423", salary="$125,000–$140,000")
+        got, why = fj.evaluate(j)
+        self.assertIsNotNone(got, why)
+
+    def test_extract_source_id_from_details_html(self):
+        html = '<script>{"source_id": "518836", "ad_id": "1"}</script>'
+        self.assertEqual(fj.extract_adzuna_source_id(html), "518836")
+        self.assertIsNone(fj.extract_adzuna_source_id("<p>no id</p>"))
+
+    def test_enrich_default_fetches_every_job(self):
+        jobs = [
+            job("Release Engineer", source="Adzuna", id=f"az:{i}", desc="Seeking a release engineer.", score=10 - i)
+            for i in range(3)
+        ]
+        calls = []
+        fj.enrich_adzuna_jobs(
+            jobs, get_text_fn=lambda url: calls.append(url) or self._html(),
+            use_disk=False, sleep_fn=lambda: None, cache={},
+        )
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(all(j.get("desc_truncated") is False for j in jobs))
+
+    def _html(self):
+        return AdzunaFullText.HTML
+
+
 if __name__ == "__main__":
     unittest.main()

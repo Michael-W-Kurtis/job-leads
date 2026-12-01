@@ -60,11 +60,14 @@ class Experience(unittest.TestCase):
 
 class EntryLevel(unittest.TestCase):
     def test_titles(self):
-        for t in ("Junior Systems Administrator", "Entry Level Help Desk", "IT Support Specialist I",
-                  "NOC Technician Tier 1", "New Grad Cloud Engineer", "Jr. Network Technician"):
+        for t in ("Junior Systems Administrator", "Entry Level Help Desk",
+                  "NOC Technician Tier 1", "New Grad Cloud Engineer", "Jr. Network Technician",
+                  "IT Support Specialist Level 1"):
             self.assertTrue(fj.explicit_entry_level(t), t)
         self.assertFalse(fj.explicit_entry_level("Associate Systems Engineer"))
         self.assertFalse(fj.explicit_entry_level("IT Support Specialist"))
+        self.assertFalse(fj.explicit_entry_level("IT Support Specialist I"))
+        self.assertFalse(fj.explicit_entry_level("Operations Engineer I"))
 
     def test_description(self):
         self.assertTrue(fj.explicit_entry_level("Help Desk", "This is an entry-level role."))
@@ -183,10 +186,15 @@ class RunRules(unittest.TestCase):
             self.assertIsNotNone(r, loc)
             self.assertEqual(fj.assign_run(r), "regional", loc)
 
-    def test_inside_50_with_2_years_can_fall_to_national(self):
+    def test_inside_50_or_nyc_does_not_fall_to_national(self):
         r, _ = wide(title="Junior Systems Administrator", location="Hauppauge, NY",
                     desc="2 years of experience required. Bachelor's degree in IT required.")
-        self.assertEqual(fj.assign_run(r), "national")
+        self.assertIsNone(fj.assign_run(r))
+        # A trailing "I" is not enough to send an over-cap NYC job to run 3.
+        r, why = wide(title="Operations Engineer I", location="New York, NY",
+                      desc="3+ years of experience required. Bachelor's degree required.")
+        self.assertIsNone(r)
+        self.assertEqual(why, "experience")
 
     def test_national_needs_degree_and_no_years_or_entry(self):
         r, _ = wide(location="Chicago, IL", desc="Bachelor's degree in Computer Science required.")
@@ -268,6 +276,15 @@ class CrossRun(unittest.TestCase):
         self.assertEqual(info["excluded_recorded"], 2)
         self.assertEqual(info["earlier_runs_missing"], [])
 
+    def test_recorded_rejections_are_excluded_from_later_runs(self):
+        r = lead("rej1", "Chicago, IL", company="Oscar", title="Systems Administrator",
+                 desc="Bachelor's degree in Computer Science required.")
+        record = {"nyc": {"ids": [], "keys": [], "rejected_ids": ["rej1"],
+                          "rejected_keys": [["oscar", "systems administrator"]]}}
+        kept, info = fj.select_for_run("national", [r], record)
+        self.assertEqual(kept, [])
+        self.assertEqual(info["excluded_recorded"], 1)
+
     def test_other_office_of_an_earlier_run_posting_is_excluded(self):
         pool = [lead("nyc1"), lead("stam1", "Stamford, CT")]  # same company + title
         kept, info = fj.select_for_run("regional", pool, {})
@@ -285,12 +302,16 @@ class CrossRun(unittest.TestCase):
     def test_record_round_trip_and_atomic_file(self):
         tmp = tempfile.mkdtemp()
         rows = [dict(id="a", company="Acme", title="IT Support", twin_ids=["a", "a2"])]
-        fj.save_run_record("2026-12-01", "nyc", rows, "ok", here=tmp)
+        dropped = [dict(id="r1", company="Oscar", title="Operations Engineer I")]
+        fj.save_run_record("2026-12-01", "nyc", rows, "ok", here=tmp, rejected=dropped)
         fj.save_run_record("2026-12-01", "regional", [], "partial", here=tmp)
         rec = fj.load_run_record("2026-12-01", here=tmp)
         self.assertEqual(rec["nyc"]["ids"], ["a", "a2"])
         self.assertEqual(rec["nyc"]["keys"], [["acme", "it support"]])
+        self.assertEqual(rec["nyc"]["rejected_ids"], ["r1"])
+        self.assertEqual(rec["nyc"]["rejected_keys"], [["oscar", "operations engineer i"]])
         self.assertEqual(rec["regional"]["status"], "partial")
+        self.assertEqual(rec["regional"]["rejected_ids"], [])
         self.assertFalse(os.path.exists(fj.run_record_path("2026-12-01", tmp) + ".tmp"))
         self.assertEqual(fj.load_run_record("2026-12-02", here=tmp), {})
 
