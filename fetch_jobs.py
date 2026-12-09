@@ -595,8 +595,12 @@ def explicit_entry_level(title, desc=""):
 #   exclude  the posting needs a clearance you already hold: active / current /
 #            existing / interim Secret, Top Secret, TS/SCI, Public Trust or
 #            polygraph; "must possess/hold/have" one; "required to start";
-#            "(Cleared)", "Top Secret" or "TS/SCI" in the title. Wins over any
-#            obtain wording elsewhere in the posting.
+#            "(Cleared)", "Top Secret" or "TS/SCI" in the title; also "<level>
+#            clearance is required" / "requires a <level> clearance" /
+#            "Minimum Clearance Required: <level>" / "US Citizenship with TS/SCI".
+#            Wins over obtain wording in other sentences, but not when the same
+#            sentence offers to obtain it ("Ability to obtain an Interim Secret
+#            clearance", "Active Secret Clearance or ability to obtain one").
 #   sponsor  "ability/able to obtain", "eligible for/to obtain", "willing to
 #            obtain/undergo", "will sponsor": sorted higher, note "clearance
 #            sponsored".
@@ -634,6 +638,38 @@ CLEARANCE_PREF_RE = re.compile(
     re.I,
 )
 CLEARANCE_SPONSOR_BONUS = 3
+# Second set of already-held patterns (Dec 9, 2026, General Dynamics Mission
+# Systems "TS/SCI security clearance is required at time of hire"):
+#   "<level> clearance is required", "<level> clearance required",
+#   "<level> clearance and US Citizenship are required",
+#   "requires a <level> clearance" (not "will require", not boilerplate
+#   "For positions requiring a security clearance"),
+#   "Minimum/Clearance Type Required: <level>",
+#   "requires candidates to ... possess a <level>", "US Citizen possessing a <level>",
+#   "US Citizenship with TS/SCI ... clearance".
+# Not counted when the same sentence says you only need to be able to obtain
+# the clearance ("Ability to obtain the appropriate ... clearance is required"),
+# when "required" is followed by a colon and then something other than a level
+# ("Clearance Required: US citizenship is required to attain ..."), or when the
+# level is "required to obtain" / "as required by contract".
+_CLR_LEVEL_NAME = r"(?:top[- ]secret|secret|ts\b|ts\s*/\s*sci|public[- ]trust|polygraph)"
+CLEARANCE_HELD_REQUIRED_RE = re.compile(
+    r"(?:" + _CLR_LEVEL + r")\b(?:\s*\((?:top[- ]secret|secret|ts(?:\s*/\s*sci)?)\))?"
+    r"(?:\s+(?:with\s+)?(?:an?\s+)?(?:(?:full[- ]scope|ci|counter[- ]intelligence|lifestyle)\s+)?poly(?:graph)?|\s+(?:or\s+higher|level))?"
+    r"(?:\s*\([^)]{0,40}\))?(?:\s*(?:\)|\])?\s*(?:and|with|,)\s+(?:u\.?s\.?\s+)?citizenship)?\s*(?:is\s+|are\s+)?required\b"
+    r"(?!\s+(?:to\s+(?:obtain|attain|apply|be\s+granted)|by\s+contract))"
+    r"(?!\s*:(?!\s*(?:an?\s+)?" + _CLR_LEVEL_NAME + r"))"
+    r"|(?<!will\s)(?<!positions\s)\b(?:requires?|requiring)\s+(?:that\s+)?(?:an?\s+|the\s+)?" + _CLR_LEVEL +
+    r"|\bclearance\s+(?:type\s+|level\s+)?required\s*:\s*(?:an?\s+)?" + _CLR_LEVEL_NAME +
+    r"|\brequires?\s+(?:that\s+)?(?:the\s+)?(?:candidates?|applicants?|you)\s+(?:to\s+)?"
+    r"(?:be\s+(?:an?\s+)?(?:u\.?s\.?\s+)?citizens?\s+and\s+)?possess(?:es)?\s+(?:an?\s+)?" + _CLR_LEVEL +
+    r"|\b(?:citizen|citizenship)\s+possessing\s+(?:an?\s+)?" + _CLR_LEVEL +
+    r"|\bcitizenship\s+with\s+(?:an?\s+)?" + _CLR_LEVEL,
+    re.I,
+)
+# Obtain wording beyond CLEARANCE_OBTAIN_RE; like it, cancels an already-held
+# match in the same sentence.
+CLEARANCE_OBTAINABLE_RE = re.compile(r"\bobtainable\b|\bobtain\s*/\s*retain\b", re.I)
 
 
 def _clause_around(text, start, end):
@@ -660,11 +696,16 @@ def clearance_status(title, desc=""):
     if not CLEARANCE_CTX_RE.search(title + " " + desc):
         return None, ""
     held, preferred = False, False
-    for m in CLEARANCE_HELD_RE.finditer(desc):
-        clause = _clause_around(desc, m.start(), m.end())
-        if CLEARANCE_PREF_RE.search(clause):
-            preferred = True  # "Strong preference for active TS/SCI" is kept, flagged
-        else:
+    for rx in (CLEARANCE_HELD_RE, CLEARANCE_HELD_REQUIRED_RE):
+        for m in rx.finditer(desc):
+            clause = _clause_around(desc, m.start(), m.end())
+            if CLEARANCE_PREF_RE.search(clause):
+                preferred = True  # "Strong preference for active TS/SCI" is kept, flagged
+                continue
+            if CLEARANCE_OBTAIN_RE.search(clause) or CLEARANCE_OBTAINABLE_RE.search(clause):
+                # "Ability to obtain an Interim Secret clearance" / "Active Secret
+                # Clearance or ability to obtain one": the candidate may obtain it.
+                continue
             held = True
     if held:
         return "exclude", "clearance already required"
