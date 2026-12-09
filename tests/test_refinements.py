@@ -97,6 +97,88 @@ class Clearance(unittest.TestCase):
         self.assertEqual((r, why), (None, "clearance"))
 
 
+class ClearanceRequiredWording(unittest.TestCase):
+    """Dec 9, 2026: clearance wording the held-clearance patterns missed, and
+    sponsored-clearance wording they wrongly treated as already held."""
+
+    GDMS = (
+        "Bachelor's degree in a specialized area or equivalent relevant experience is required.\n"
+        "CLEARANCE REQUIREMENTS: \n"
+        "Department of Defense TS/SCI security clearance is required at time of hire. Applicants selected "
+        "will be subject to a U.S. Government security investigation and must meet eligibility requirements "
+        "for access to classified information. Due to the nature of work performed within our facilities, "
+        "U.S. citizenship is required.\n"
+        "- DoD Security Clearance eligible (level TBD based on program requirements). \n"
+    )
+    LEIDOS = (
+        "**Minimum Requirements:** + US Citizenship with TS/SCI and Counter-Intelligence Polygraph clearance "
+        "+ 1-3 years of experience in DevOps, Systems Engineering, or Infrastructure Support"
+    )
+    SAIC = (
+        "Minimum Clearance Required: Secret\n"
+        "Clearance Level Must Be Able to Obtain: None\n"
+        "Potential for Remote Work: ORA_ON_SITE\n"
+    )
+
+    def test_required_at_time_of_hire_is_excluded(self):
+        for d in (self.GDMS,
+                  "Department of Defense TS/SCI security clearance is required at time of hire.",
+                  "TS/SCI clearance required at time of hire.",
+                  "Final Top Secret clearance required at start of work.",
+                  "- Secret clearance required",
+                  "This is a full-time position, and requires a TS/SCI/Full Scope Polygraph Clearance.",
+                  "Clearance Type Required: Secret",
+                  "T5 (top Secret) or T3 (Secret) clearance and US Citizenship are required"):
+            self.assertEqual(fj.clearance_status("Junior Network Administrator", d)[0], "exclude", d)
+
+    def test_leidos_citizenship_with_tssci_is_excluded(self):
+        self.assertEqual(fj.clearance_status("Junior DevOps Engineer", self.LEIDOS)[0], "exclude")
+
+    def test_saic_minimum_clearance_required_is_excluded(self):
+        self.assertEqual(fj.clearance_status("Database Engineer", self.SAIC)[0], "exclude")
+
+    def test_gdms_job_dropped_by_evaluate(self):
+        # The national run evaluates through evaluate_wide() after fetching full text.
+        r, why = fj.evaluate_wide(job(title="Junior Network Administrator", location="San Antonio, TX",
+                                      desc=self.GDMS))
+        self.assertEqual((r, why), (None, "clearance"))
+
+    def test_obtain_wording_is_sponsored(self):
+        for d in ("Must be able to obtain TS/SCI",
+                  "Ability to obtain a clearance is required",
+                  "Ability to obtain the appropriate government security clearance is required.",
+                  "- Ability to obtain an Interim Secret security clearance and ultimately a TS/SCI clearance",
+                  "- Active Secret Clearance or ability to obtain one.",
+                  "Eligible to obtain Interim Secret clearance by start date and Secret clearance; "
+                  "U.S. citizenship required"):
+            self.assertEqual(fj.clearance_status("NOC Analyst Tier I", d), ("sponsor", "clearance sponsored"), d)
+
+    def test_preferred_and_ambiguous_stay_flagged(self):
+        self.assertEqual(fj.clearance_status("SOC Analyst", "Secret clearance preferred."),
+                         ("flag", "clearance preferred"))
+        self.assertEqual(
+            fj.clearance_status("Systems Test Engineer",
+                                "Department of Defense Secret security clearance is preferred at time of hire. "
+                                "Candidates must be able to obtain a Secret clearance within a reasonable amount "
+                                "of time from date of hire."),
+            ("sponsor", "clearance sponsored"))
+        # Future-tense "will require" stays flagged, as before.
+        self.assertEqual(
+            fj.clearance_status("Analyst",
+                                "THIS POSITION WILL REQUIRE U.S. CITIZENSHIP AS WELL AS A U.S. GOVERNMENT "
+                                "SECURITY CLEARANCE AT THE TOP SECRET / SCI LEVEL."),
+            ("flag", "clearance mentioned"))
+
+    def test_boilerplate_and_citizenship_only_clearance_lines_stay_flagged(self):
+        for d in ("For positions requiring a security clearance, selected applicants will be subject to a "
+                  "government security investigation and must meet eligibility requirements for access to "
+                  "classified information.",
+                  "Clearance Required: US citizenship is required to attain and maintain a DHS/TSA clearance",
+                  "Security clearance (as required by contract)",
+                  "**Security Clearance Requirement:** None"):
+            self.assertEqual(fj.clearance_status("Service Desk", d), ("flag", "clearance mentioned"), d)
+
+
 class DegreeSentence(unittest.TestCase):
     def test_phd_does_not_split_the_sentence(self):
         d = fj.degree_req("Requirements: M.S. or a Ph.D. in Aerospace Engineering or the equivalent.")
