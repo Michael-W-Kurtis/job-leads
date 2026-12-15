@@ -233,6 +233,7 @@ class MainWiring(unittest.TestCase):
                 mock.patch.object(fj, "fetch_himalayas", lambda **_k: skipped), \
                 mock.patch.object(fj, "OUT", out), mock.patch.object(fj, "STATE", state), \
                 mock.patch.object(fj, "HERE", tmp), mock.patch.object(fj, "enrich_adzuna_jobs"), \
+                mock.patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": "", "TELEGRAM_CHAT_ID": ""}), \
                 mock.patch("builtins.print"):
             fj.main()
         return json.load(open(out))["stats"]

@@ -427,6 +427,7 @@ class EndToEnd(unittest.TestCase):
                 mock.patch.object(fj, "HERE", self.tmp), \
                 mock.patch.object(fj, "apply_hosted_career_urls", lambda leads: {}), \
                 mock.patch.object(fj, "annotate_dead_links", lambda leads, **kw: leads), \
+                mock.patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": "", "TELEGRAM_CHAT_ID": ""}), \
                 mock.patch("builtins.print"):
             fj.main(["--run", run])
         path = fj.run_paths(run, self.tmp)[0] if run != "nyc" else out

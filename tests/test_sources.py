@@ -436,7 +436,8 @@ class MainWiring(unittest.TestCase):
             annotate_dead_links=lambda leads, **k: leads,
         )
         ctx = [mock.patch.object(fj, name, value) for name, value in base.items()]
-        with mock.patch("builtins.print"):
+        with mock.patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": "", "TELEGRAM_CHAT_ID": ""}), \
+                mock.patch("builtins.print"):
             for c in ctx:
                 c.start()
             try:

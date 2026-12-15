@@ -2611,7 +2611,164 @@ def parse_args(argv):
     ap.add_argument("--run", choices=RUN_ORDER, default="nyc",
                     help="nyc (default, writes latest.json), regional (latest-regional.json), "
                          "or national (latest-national.json)")
+    ap.add_argument("--test-alert", action="store_true",
+                    help="Send one Telegram test message and exit. Does not fetch jobs.")
     return ap.parse_args(argv)
+
+
+# Exit 2 after the output files are written when a source failed, was partial,
+# or was skipped for missing credentials. Regional and national can call
+# notify_source_problems later; only the NY Metro run does today.
+ALERT_EXIT = 2
+_CREDENTIAL_HINTS = ("credential", "api key", "usajobs_email", "app_id", "app_key")
+
+
+def redact_token(text, token=""):
+    """Drop a bot token from text. Exception strings include it because it is in the URL."""
+    text = "" if text is None else str(text)
+    token = (token or "").strip()
+    if token:
+        text = text.replace(token, "***")
+        text = text.replace(urllib.parse.quote(token, safe=""), "***")
+    text = re.sub(r"/bot[^/\s\"']+", "/bot***", text)
+    text = re.sub(r"bot\d+:[A-Za-z0-9_-]+", "bot***", text)
+    return text
+
+
+def credential_skip(info):
+    """True when a skipped source is missing a key or email, not some other skip."""
+    blob = " ".join(str((info or {}).get(k) or "") for k in ("skipped", "message", "error")).lower()
+    return any(hint in blob for hint in _CREDENTIAL_HINTS)
+
+
+def source_problems(stats):
+    """Sources that should alert: failed, partial, or skipped for missing credentials."""
+    problems = []
+    for name, info in ((stats or {}).get("sources") or {}).items():
+        if not isinstance(info, dict):
+            continue
+        status = info.get("status")
+        if status in ("failed", "partial"):
+            pass
+        elif status == "skipped" and credential_skip(info):
+            pass
+        else:
+            continue
+        detail = info.get("message") or info.get("error") or info.get("skipped") or ""
+        problems.append({
+            "source": name,
+            "status": status,
+            "detail": " ".join(str(detail).split())[:300],
+        })
+    return problems
+
+
+def alert_text(stats, problems):
+    """One plain-text message: run, each problem source, and how many leads were written."""
+    stats = stats or {}
+    run = stats.get("run") or "nyc"
+    label = stats.get("label") or RUN_LABELS.get(run, run)
+    n = len(problems)
+    lines = [f"{label} ({run}): {n} source problem" + ("s" if n != 1 else "")]
+    for p in problems:
+        line = f"{p['source']}: {p['status']}"
+        if p.get("detail"):
+            line += " — " + p["detail"]
+        lines.append(line)
+    leads = stats.get("leads")
+    if leads is not None:
+        tail = f"Leads still written: {leads}"
+        if stats.get("new") is not None:
+            tail += f" ({stats['new']} new)"
+        lines.append(tail)
+    return "\n".join(lines)[:4000]
+
+
+def _telegram_creds(env):
+    env = os.environ if env is None else env
+    return (env.get("TELEGRAM_BOT_TOKEN") or "").strip(), (env.get("TELEGRAM_CHAT_ID") or "").strip()
+
+
+def _missing_telegram(token, chat):
+    missing = []
+    if not token:
+        missing.append("TELEGRAM_BOT_TOKEN")
+    if not chat:
+        missing.append("TELEGRAM_CHAT_ID")
+    if not missing:
+        return ""
+    return "Telegram alert not sent: " + " and ".join(missing) + " unset"
+
+
+def post_telegram(token, chat, text, post_fn=None, timeout=15):
+    """POST Bot API sendMessage. Returns True when Telegram reports ok. May raise.
+
+    The token is only placed in the request URL. Callers must not log that URL.
+    """
+    url = "https://api.telegram.org/bot" + token + "/sendMessage"
+    data = urllib.parse.urlencode({
+        "chat_id": chat,
+        "text": text,
+        "disable_web_page_preview": "true",
+    }).encode()
+    if post_fn is None:
+        req = urllib.request.Request(url, data=data)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+    else:
+        raw = post_fn(url, data, timeout)
+    if isinstance(raw, str):
+        raw = raw.encode()
+    body = json.loads(raw.decode("utf-8", "replace"))
+    return bool(isinstance(body, dict) and body.get("ok"))
+
+
+def _logger(log):
+    """Resolve print at call time so a patched builtin is what the run uses."""
+    return print if log is None else log
+
+
+def _send_text(text, log, env, post_fn):
+    """Send one message. Never raises. Returns True only when Telegram accepts it."""
+    log = _logger(log)
+    token, chat = _telegram_creds(env)
+    missing = _missing_telegram(token, chat)
+    if missing:
+        log(missing)
+        return False
+    try:
+        ok = post_telegram(token, chat, text, post_fn=post_fn)
+    except Exception as exc:
+        log("Telegram alert failed: " + redact_token(f"{type(exc).__name__}: {exc}", token)[:300])
+        return False
+    if not ok:
+        log("Telegram alert failed")
+        return False
+    return True
+
+
+def notify_source_problems(stats, log=None, env=None, post_fn=None):
+    """Alert when stats has source problems. Returns 2 if so, else 0. Never raises.
+
+    A missing Telegram config or a failed send is logged and does not change the
+    exit code: the source problem is still a non-zero exit, a clean run is 0.
+    """
+    log = _logger(log)
+    problems = source_problems(stats)
+    if not problems:
+        return 0
+    if _send_text(alert_text(stats, problems), log, env, post_fn):
+        log("Telegram alert sent")
+    return ALERT_EXIT
+
+
+def send_test_alert(log=None, env=None, post_fn=None):
+    """Send one setup-check message. 0 when Telegram accepts it, else 2."""
+    log = _logger(log)
+    if _send_text("Job leads test alert: Telegram is configured.", log, env, post_fn):
+        log("Telegram test alert sent")
+        return 0
+    return ALERT_EXIT
 
 
 def _read_json(path):
@@ -2630,6 +2787,8 @@ def _bump(d, k):
 
 def main(argv=None):
     args = parse_args([] if argv is None else argv)
+    if args.test_alert:
+        return send_test_alert()
     run = args.run
     out_path, state_path, hist = run_paths(run)
     t0 = time.time()
@@ -2813,5 +2972,10 @@ def main(argv=None):
     for f in sorted(x for x in os.listdir(hist) if x.endswith(".json"))[:-30]:
         os.remove(os.path.join(hist, f))  # keep last 30 runs/days
     print(json.dumps({k: v for k, v in stats.items() if k != "boards_ok"}, indent=1))
+    # Files are already written. Only the NY Metro run alerts and exits 2.
+    if run == "nyc":
+        return notify_source_problems(stats)
+    return 0
 
-if __name__ == "__main__": main(sys.argv[1:])
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
