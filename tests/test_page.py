@@ -171,6 +171,21 @@ class KeepRunsAndCats(unittest.TestCase):
         self.assertEqual(leads, [[]])
 
 
+class SourceTable(unittest.TestCase):
+    def test_new_sources_show_only_when_this_run_recorded_them(self):
+        stats = {
+            "sources": {
+                "Greenhouse": {"boards_ok": 1, "postings": 1},
+                "USAJOBS": {"boards_ok": 1, "postings": 4, "status": "ok"},
+            },
+            "rejected": {},
+        }
+        text = uc.source_table(stats, [lead_dict(1, source="USAJOBS")])
+        self.assertIn('["USAJOBS", "1", "4", "1"]', text)
+        self.assertNotIn("Himalayas", text)
+        self.assertNotIn("Jobs NYC", text)
+
+
 class BuildFromTemplate(unittest.TestCase):
     def test_template_accepts_a_first_real_run(self):
         displayed = [lead_dict(1, is_new=True)]

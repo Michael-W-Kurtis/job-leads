@@ -47,13 +47,80 @@ Regional and upstate listings are not merged with the NYC page; they go to runs 
 - Daily routine (`page/daily_routine_cell.ts`): `partial` / `failed` takes the same path as missing credentials, so Mike gets the one-time notice and the delivery record ends as `skipped-notified`. It no longer treats "Adzuna is in sources" as success.
 The Hacker News "Who is hiring" fetcher is still in the script and is not called.
 
+## USAJOBS, Jobs NYC, and Himalayas
+
+These three run only as part of the NY Metro run (`python3 fetch_jobs.py` or `python3 fetch_jobs.py --run nyc`). `--run regional` and `--run national` are unchanged and do not call them. One source timing out, returning a bad key, or being down is logged and skipped. The exit code stays 0 and the other sources are still written to `latest.json`.
+
+A lead that shows up on more than one board is one row. The apply URL is compared with `utm_*`, `gh_src`, `PostingChannelID`, and other click ids removed, `http` folded into `https`, and a trailing slash removed. If the URL is missing or still differs, company + title + location (lowercase, whitespace collapsed) is the fallback. The kept row is the higher score. Its `sources` list names every board that had it, and the notes say "also listed on …".
+
+**USAJOBS** ([Search API](https://developer.usajobs.gov/api-reference/get-api-search)). Headers are `Host: data.usajobs.gov`, `User-Agent` (your registered email), and `Authorization-Key`. Set `USAJOBS_EMAIL` in the environment. The key is `USAJOBS_API_KEY`, or the first 4KB of a file: `USAJOBS_KEY_PATH` if set, otherwise `~/.ssh/api-keys/USAJOBS.key`. The file is the key itself, not a `KEY=` line. If the email or the key is missing, USAJOBS is skipped with a log line and nothing else stops. The key and the email are never written to the log or to `latest.json`.
+
+Queries are open-to-the-public (`HiringPath=public`), newest first, 50 results, at most 2 pages each. Two passes:
+
+- Around `New York, New York` with a 20-mile radius, so the five boroughs are inside the search. Series `2210` (IT Management) and `0391` (Telecommunications), plus keyword queries for devops, gitops, cybersecurity, site reliability, sysadmin, IT support, technical support, SOC, and NOC.
+- The same series, and a shorter keyword list, with `RemoteIndicator=true` and no city (US remote).
+
+The existing NY Metro rules still decide the file. A hit in Jersey City, Newark, Westchester, or Long Island is tagged Regional and is not written to `latest.json`. This command does not add it to the regional run either. Remote federal jobs a US resident can take stay in this run.
+
+**Jobs NYC** ([Socrata dataset kpav-sd4t](https://data.cityofnewyork.us/resource/kpav-sd4t.json)). No key. `SOCRATA_APP_TOKEN`, when set, is sent only as the `X-App-Token` header. Only `posting_type=External` is kept, and rows are deduped on `job_id` (the same posting is often Internal as well). Titles use the same relevance list as the other boards; the civil-service title is used when the business title is not. The apply link is `https://cityjobs.nyc.gov/job/<job_id>`. A street with no city is labeled `New York, NY`. An address the classifier already understands, such as a borough or Kingston, is left as written, so an upstate watershed site is not pulled into this run.
+
+**Himalayas** ([remote jobs search](https://himalayas.app/docs/remote-jobs-api)). No key. This run treats it as the remote half of NY Metro, which already keeps US remote. Each target-role keyword is searched twice, newest first: `country=US` (a US resident can apply, including a role that also lists other countries) and `worldwide=true` (no country restriction). Roles limited to other countries are dropped. Senior-only, intern, and volunteer hits are dropped before the usual title and years rules. The search pages 20 jobs at a time and broad keywords match thousands of loose hits, so each keyword keeps at most 3 pages (60 jobs) per pass. That is the whole Himalayas slice this run will see. `ai_training=hide` is set. Apply links keep Himalayas' `utm_source=api`; dedup ignores that parameter.
+
+## Scheduling the NY Metro run
+
+Run it once a day. The other two runs are not scheduled here. Nothing in this repo installs a timer; on the Ubuntu box (user `mwk`, clone under `~/git`) add one of the following yourself. `fetch_jobs.py` does not load `.env`. Export the variables, or let cron and systemd load them as shown. The cron line creates `logs/` (`logs/` is gitignored).
+
+Cron (`crontab -e` as `mwk`). `CRON_TZ` applies when cron supports it; if the box is UTC and `CRON_TZ` is ignored, use `15 12` instead of `15 7`.
+
+```
+CRON_TZ=America/New_York
+15 7 * * * cd "$HOME/git/job-leads" && mkdir -p logs && (set -a; [ -f .env ] && . ./.env; set +a; exec /usr/bin/python3 fetch_jobs.py --run nyc) >> "$HOME/git/job-leads/logs/nyc.log" 2>&1
+```
+
+systemd user timer. `EnvironmentFile=-` skips a missing `.env`. The USAJOBS key file is read from `~/.ssh/api-keys/USAJOBS.key` even when it is not in `.env`.
+
+`~/.config/systemd/user/job-leads-nyc.service`
+
+```
+[Unit]
+Description=NY Metro job leads
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/git/job-leads
+EnvironmentFile=-%h/git/job-leads/.env
+ExecStart=/usr/bin/python3 fetch_jobs.py --run nyc
+```
+
+`~/.config/systemd/user/job-leads-nyc.timer`
+
+```
+[Unit]
+Description=Daily NY Metro job leads
+
+[Timer]
+OnCalendar=*-*-* 07:15:00 America/New_York
+Persistent=true
+Unit=job-leads-nyc.service
+
+[Install]
+WantedBy=timers.target
+```
+
+```
+systemctl --user daemon-reload
+systemctl --user enable --now job-leads-nyc.timer
+```
+
+A user timer does not fire while `mwk` is logged out unless lingering is on (`sudo loginctl enable-linger mwk`). That is optional and is not done by this repo.
+
 Title match is case-insensitive.
 
 Kept title families:
 
 - Support and IT, including production support engineer and production support specialist.
 - Linux, Unix, sysadmin, and systems administration. Systems Engineer and System Engineer already matched (`system`/`systems` plus engineer) and still match, including junior forms. Senior, staff, lead, and level III+ or numeric level 3+ forms stay out; levels I, II, 1, and 2 stay eligible. `IT Systems Engineer` is labeled Support/IT because the title says IT.
-- Cloud, DevOps, and platform engineering that is not a software-engineering title.
+- Cloud, DevOps, GitOps, and platform engineering that is not a software-engineering title. GitOps (also "Git Ops" / "Git-Ops") stays under DevOps/Cloud.
 - SRE, and site reliability in the spaced, hyphenated, and glued forms (`Site Reliability Engineer`, `site-reliability`, `SiteReliability`). The letters `reliability` already covered the site-reliability forms; `\bsre\b` already covered SRE.
 - Security. The letters `security` already covered `cybersecurity`, `cyber security`, and `cyber-security`.
 - The standalone word cyber (`Cyber Engineer`, `Cyber Analyst`). The old substring `cyber` also matched those, and it matched unrelated words such as cybernetics. Unrelated cyber-prefix words are now left out.
@@ -112,7 +179,7 @@ Tests: `python3 -m unittest discover -s tests`.
 Use this in place of the older "How this works" bullets. Those bullets still describe a Jane Street exception.
 
 - Reads each full job ad (and, for Adzuna, the details page when the search snippet is too short). Keeps a posting when the minimum years required is 2 or less (2+, 2–4, 2–5, 1–3, a plain 2 years, 1–2, or up to 2). Drops when the minimum is above 2, including 3+, 3–5, and title phrases like "6–9 years Exp" (preferred years are ignored).
-- Keeps support, IT, Linux, cloud/DevOps, SRE/site reliability (labeled DevOps/Cloud), networking and NOC (labeled Networking), systems engineer, infrastructure engineer (and infra engineer), data center / datacenter / data-center engineer, security and cybersecurity (also "cyber security", "cyber-security", and the word cyber), networking, databases, integration, hardware, QA/testing (QA, quality assurance, test and testing engineer, software tester, application tester/testing, manual QA), performance engineer and performance/load testing, release engineer, and production support engineer. Junior solutions architect titles are kept only with an explicit junior marker (associate, junior, jr, new grad, early career, entry-level, apprentice, or level I).
+- Keeps support, IT, Linux, cloud/DevOps/GitOps, SRE/site reliability (labeled DevOps/Cloud), networking and NOC (labeled Networking), systems engineer, infrastructure engineer (and infra engineer), data center / datacenter / data-center engineer, security and cybersecurity (also "cyber security", "cyber-security", and the word cyber), networking, databases, integration, hardware, QA/testing (QA, quality assurance, test and testing engineer, software tester, application tester/testing, manual QA), performance engineer and performance/load testing, release engineer, and production support engineer. Junior solutions architect titles are kept only with an explicit junior marker (associate, junior, jr, new grad, early career, entry-level, apprentice, or level I).
 - Drops software-developer and software-engineer roles, including SDET, software engineer in test, and forward deployed software engineer. Drops a bare Forward Deployed Engineer. Drops software or frontend/backend/web roles that only mention performance.
 - Drops senior, staff, principal, lead, manager, director, VP, head, architect, chief, level 3+ (including III/IV), and interns. Levels I, II, 1, and 2 stay eligible. A plain Solutions Architect stays out even when the ad does not state years.
 - Drops posted pay starting at $150K or more (ranges and single figures; estimated/predicted pay is ignored). Drops unpaid and per-task postings. Keeps equity-only / no-base-salary postings and labels them Equity only. Salary plus equity is unchanged. Unknown paid salary stays. Jane Street is excluded entirely. Drops clinical-department titles, bare project/program coordinators, and social-support CX titles.

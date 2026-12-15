@@ -390,16 +390,22 @@ class AdzunaVolume(unittest.TestCase):
 
 
 DEG = "Bachelor's degree in Computer Science required."
+
+
+def _empty_extra(**_kw):
+    return {"status": "skipped", "jobs": [], "message": "skipped in test"}
+
+
 ATS_JOBS = [
-    job("IT Support Specialist", "New York, NY", "1-2 years of experience required.", id="g1", company="Acme"),
-    job("Cloud Support Engineer", "Remote - US", "Support customers.", id="g2", company="Beta"),
-    job("NOC Technician", "Hauppauge, NY", "Monitor alerts.", id="g3", company="Gamma"),
-    job("Help Desk Analyst", "Hauppauge, NY", "2 years of experience required.", id="g4", company="Delta"),
-    job("IT Support Specialist", "Stamford, CT", "Help users.", id="g5", company="Acme"),  # twin of g1
-    job("Systems Administrator", "Chicago, IL", DEG, id="g6", company="Eps"),
-    job("Systems Administrator", "Denver, CO", DEG, id="g7", company="Eps"),  # office twin of g6
-    job("Linux Administrator", "Austin, TX", "Keep servers up.", id="g8", company="Zeta"),
-    job("Network Technician", "Riverhead, NY", DEG, id="g9", company="Eta"),
+    job("IT Support Specialist", "New York, NY", "1-2 years of experience required.", id="g1", company="Acme", url="https://example.com/g1"),
+    job("Cloud Support Engineer", "Remote - US", "Support customers.", id="g2", company="Beta", url="https://example.com/g2"),
+    job("NOC Technician", "Hauppauge, NY", "Monitor alerts.", id="g3", company="Gamma", url="https://example.com/g3"),
+    job("Help Desk Analyst", "Hauppauge, NY", "2 years of experience required.", id="g4", company="Delta", url="https://example.com/g4"),
+    job("IT Support Specialist", "Stamford, CT", "Help users.", id="g5", company="Acme", url="https://example.com/g5"),  # twin of g1
+    job("Systems Administrator", "Chicago, IL", DEG, id="g6", company="Eps", url="https://example.com/g6"),
+    job("Systems Administrator", "Denver, CO", DEG, id="g7", company="Eps", url="https://example.com/g7"),  # office twin of g6
+    job("Linux Administrator", "Austin, TX", "Keep servers up.", id="g8", company="Zeta", url="https://example.com/g8"),
+    job("Network Technician", "Riverhead, NY", DEG, id="g9", company="Eta", url="https://example.com/g9"),
 ]
 
 
@@ -414,6 +420,9 @@ class EndToEnd(unittest.TestCase):
                 mock.patch.object(fj, "ASHBY", []), \
                 mock.patch.object(fj, "gh", lambda tok: [dict(j) for j in ATS_JOBS]), \
                 mock.patch.object(fj, "fetch_adzuna", lambda run="nyc": {"status": "skipped", "jobs": [], "calls": 0}), \
+                mock.patch.object(fj, "fetch_usajobs", _empty_extra), \
+                mock.patch.object(fj, "fetch_jobs_nyc", _empty_extra), \
+                mock.patch.object(fj, "fetch_himalayas", _empty_extra), \
                 mock.patch.object(fj, "OUT", out), mock.patch.object(fj, "STATE", state), \
                 mock.patch.object(fj, "HERE", self.tmp), \
                 mock.patch.object(fj, "apply_hosted_career_urls", lambda leads: {}), \

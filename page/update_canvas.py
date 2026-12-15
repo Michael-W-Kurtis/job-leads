@@ -293,9 +293,13 @@ def parse_canvas_leads(src: str) -> tuple[list[str], list[list[list]]]:
 def source_table(stats: dict, displayed: list[dict]) -> str:
     counts = Counter(j.get("source") or "" for j in displayed)
     order = ["Greenhouse", "Lever", "Ashby", "Adzuna"]
+    # Shown on the NY Metro page when that run recorded them. Regional and
+    # national runs do not fetch these, so a missing stats entry stays hidden.
+    optional = ["USAJOBS", "Jobs NYC", "Himalayas"]
     sources = stats.get("sources") or {}
     rows = []
-    for name in order:
+    names = order + [n for n in optional if n in sources or counts.get(n)]
+    for name in names:
         info = sources.get(name) or {}
         boards = info.get("boards_ok", 0)
         postings = info.get("postings", 0)
@@ -304,8 +308,9 @@ def source_table(stats: dict, displayed: list[dict]) -> str:
             rows.append(f'["Adzuna", "0", "0", "0"]')
             continue
         rows.append(f'["{name}", "{boards}", "{fmt_num(postings)}", "{leads}"]')
+    seen = set(names)
     for name, n in counts.items():
-        if name and name not in order:
+        if name and name not in seen:
             info = sources.get(name) or {}
             rows.append(
                 f'["{name}", "{info.get("boards_ok", 0)}", "{fmt_num(info.get("postings", 0))}", "{n}"]'

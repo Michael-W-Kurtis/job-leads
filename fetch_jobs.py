@@ -6,6 +6,9 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geo_util  # noqa: E402
+from sources.himalayas import fetch_himalayas  # noqa: E402
+from sources.jobs_nyc import fetch_jobs_nyc  # noqa: E402
+from sources.usajobs import fetch_usajobs  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(HERE, ".seen.json")
@@ -61,7 +64,7 @@ JUNIOR_SOLUTIONS_ARCHITECT = (
     r"|\b(?:(?:cloud|infrastructure|technical)\s+)?solutions\s+architects?\s+i\b"
 )
 RELEVANT = (
-    r"windows engineer|devops|dev ops|" + SRE_TITLE +
+    r"windows engineer|devops|dev ops|git[-\s]?ops|" + SRE_TITLE +
     r"|cloud|linux|unix|sys ?admin|" + SYSTEMS_TITLE + r"|" + INFRA_TITLE +
     r"|platform engineer|\bit\b|information technology|help ?desk|service desk|desktop|technical support|tech support|support (engineer|specialist|analyst|technician|associate|representative)|customer support|customer engineer|\bnoc\b|network operations center|network|production engineer|reliability|operations engineer|security|"
     + CYBER_TITLE +
@@ -95,7 +98,7 @@ SOFTWARE_TEST_TITLE_RE = re.compile(
     r"\bsoftware\s+test(?:ing)?\s+engineers?\b|\bsoftware\s+test(?:ers?|ing|s)?\b",
     re.I)
 FIT_RE = re.compile(
-    r"devops|\bsre\b|site[-\s]+reliability|linux|cloud|sys ?admin|support|security|cyber|"
+    r"devops|git[-\s]?ops|\bsre\b|site[-\s]+reliability|linux|cloud|sys ?admin|support|security|cyber|"
     r"\b(?:sqa|qa)\b|quality assurance|\btest(?:ing)?\s+engineer\b|\btest(?:er|ing)\b|"
     r"performance|load\s+test|release\s+engineer|network|\bnoc\b",
     re.I)
@@ -1656,17 +1659,37 @@ def collapse_nyc_page_twins(leads):
         keeper_i, keeper = _pick_twin_keeper(items)
         merged = dict(keeper)
         keeper_loc = (keeper.get("location") or "").strip()
-        ids = [keeper["id"]]
-        offices = []
+        ids, sources_found, offices = [], [], []
+
+        def _take_ids(lead):
+            for tid in lead.get("twin_ids") or [lead.get("id")]:
+                if tid and tid not in ids:
+                    ids.append(tid)
+
+        def _take_sources(lead):
+            named = lead.get("sources") or ([lead["source"]] if lead.get("source") else [])
+            for name in named:
+                if name and name not in sources_found:
+                    sources_found.append(name)
+
+        _take_ids(keeper)
+        _take_sources(keeper)
         for i, lead in items:
             if i == keeper_i:
                 continue
-            ids.append(lead["id"])
+            _take_ids(lead)
+            _take_sources(lead)
             loc = (lead.get("location") or "").strip()
             if loc and loc != keeper_loc and loc not in offices:
                 offices.append(loc)
             skip.add(i)
         merged["twin_ids"] = ids
+        primary = merged.get("source")
+        if primary and primary in sources_found:
+            sources_found.remove(primary)
+            sources_found.insert(0, primary)
+        if sources_found:
+            merged["sources"] = sources_found
         if offices:
             extra = "also " + "; ".join(offices)
             notes = (merged.get("notes") or "").strip()
@@ -2334,6 +2357,151 @@ def _ct_key(lead):
             re.sub(r"\s+", " ", (lead.get("title") or "").strip().lower()))
 
 
+# Query params that are click-tracking, not part of the apply link.
+_TRACKING_QUERY_KEYS = frozenset({
+    "gh_src", "fbclid", "gclid", "mc_cid", "mc_eid", "msclkid", "igshid", "yclid",
+    "postingchannelid",
+})
+
+
+def canonical_job_url(url):
+    """Apply URL with tracking params and a trailing slash removed.
+
+    utm_* and gh_src (plus a short list of click ids) are dropped. Scheme and
+    host are lowercased. http and https compare equal. An empty or relative
+    URL returns "".
+    """
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    parts = urllib.parse.urlsplit(raw)
+    if not parts.scheme or not parts.netloc:
+        return ""
+    scheme = parts.scheme.lower()
+    if scheme == "http":
+        scheme = "https"
+    kept = []
+    for key, val in urllib.parse.parse_qsl(parts.query, keep_blank_values=True):
+        low = key.lower()
+        if low.startswith("utm_") or low in _TRACKING_QUERY_KEYS:
+            continue
+        kept.append((key, val))
+    kept.sort(key=lambda kv: (kv[0].lower(), kv[1]))
+    path = parts.path.rstrip("/")
+    return urllib.parse.urlunsplit((
+        scheme, parts.netloc.lower(), path, urllib.parse.urlencode(kept), "",
+    ))
+
+
+def _norm_part(text):
+    return re.sub(r"\s+", " ", (text or "").strip().lower())
+
+
+def _fallback_key(lead):
+    """company + title + location, or None when any piece is blank."""
+    parts = tuple(_norm_part(lead.get(field)) for field in ("company", "title", "location"))
+    if any(not part for part in parts):
+        return None
+    return parts
+
+
+def _ordered_sources(lead, *more):
+    names = []
+    primary = lead.get("source")
+    pool = [primary] if primary else []
+    for item in (lead,) + more:
+        pool.extend(item.get("sources") or [])
+        if item.get("source"):
+            pool.append(item["source"])
+    for name in pool:
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def _merge_lead(keeper, other):
+    """Record other's source and ids on keeper. Keeper keeps its own url and score."""
+    keeper["sources"] = _ordered_sources(keeper, other)
+    ids = []
+    for item in (keeper, other):
+        for tid in item.get("twin_ids") or [item.get("id")]:
+            if tid and tid not in ids:
+                ids.append(tid)
+    if len(ids) > 1:
+        keeper["twin_ids"] = ids
+
+
+def cross_source_note(lead):
+    """Note naming every source other than the one kept on the row."""
+    extra = [s for s in (lead.get("sources") or []) if s and s != lead.get("source")]
+    if not extra:
+        return ""
+    return "also listed on " + ", ".join(extra)
+
+
+def dedupe_leads(leads):
+    """Collapse the same posting found on more than one board.
+
+    The preferred key is the canonical apply URL. When that is missing or
+    differs, company + title + location is the fallback. The highest score
+    is kept. The row's sources list names every board that had it, and
+    twin_ids includes every merged id so seen-state still covers them.
+    """
+    ordered = sorted(leads, key=lambda x: -(x.get("score") or 0))
+    by_url, by_fb, kept = {}, {}, []
+
+    def _is(row, rows):
+        return any(row is other for other in rows)
+
+    def _index(row):
+        for i, cur in enumerate(kept):
+            if cur is row:
+                return i
+        return len(kept)
+
+    def _drop(row):
+        for i, cur in enumerate(kept):
+            if cur is row:
+                del kept[i]
+                return
+
+    def _repoint(old, new):
+        for key, row in list(by_url.items()):
+            if row is old:
+                by_url[key] = new
+        for key, row in list(by_fb.items()):
+            if row is old:
+                by_fb[key] = new
+
+    for raw in ordered:
+        url_key = canonical_job_url(raw.get("url") or "")
+        fb = _fallback_key(raw)
+        matches = []
+        if url_key and url_key in by_url:
+            matches.append(by_url[url_key])
+        if fb and fb in by_fb and not _is(by_fb[fb], matches):
+            matches.append(by_fb[fb])
+        if not matches:
+            lead = dict(raw)
+            lead["sources"] = _ordered_sources(lead)
+            kept.append(lead)
+            keeper = lead
+        else:
+            keeper = min(matches, key=_index)
+            for other in matches:
+                if other is keeper:
+                    continue
+                _merge_lead(keeper, other)
+                _drop(other)
+                _repoint(other, keeper)
+            _merge_lead(keeper, raw)
+        if url_key:
+            by_url[url_key] = keeper
+        if fb:
+            by_fb[fb] = keeper
+    return kept
+
+
 def run_record_path(day, here=None):
     return os.path.join(here or HERE, RUNS_DIR_NAME, f"{day}.json")
 
@@ -2541,10 +2709,52 @@ def main(argv=None):
                 continue
             pool.append(r)
         pool.extend(rest)
-    seen_keys, all_kept = set(), []
-    for l in sorted(pool, key=lambda x: -x["score"]):
-        k = (l["company"].lower(), l["title"].lower(), l["location"].lower())
-        if k not in seen_keys: seen_keys.add(k); all_kept.append(l)
+    if run == "nyc":
+        # USAJOBS, Jobs NYC, and Himalayas belong to the NY Metro run only.
+        # A failure in one is logged and skipped; the ATS boards and Adzuna stay.
+        def ingest(name, result):
+            result = result or {}
+            status = result.get("status") or "failed"
+            jobs = result.get("jobs") or []
+            s = stats["sources"][name] = {"boards_ok": 0, "postings": 0, "leads": 0, "status": status}
+            if status == "skipped":
+                s["skipped"] = result.get("message") or "skipped"
+            if result.get("error"):
+                s["error"] = result["error"]
+                s["error_code"] = result["error"]
+            if result.get("message"):
+                s["message"] = result["message"]
+            for key in ("api_calls", "fetched", "scanned", "queries_capped"):
+                if key in result:
+                    s[key] = result[key]
+            if status == "failed":
+                stats["boards_failed"] += 1
+                return
+            if status == "skipped":
+                return
+            s["boards_ok"] = 1
+            s["postings"] = len(jobs)
+            stats["boards_ok"].append(name)
+            stats["postings_scanned"] += len(jobs)
+            for j in jobs:
+                company = j.get("company") or ""
+                if excluded_company(company) or company.strip().lower() in EXCLUDE_COMPANIES:
+                    _bump(stats["rejected"], "excluded company")
+                    continue
+                r, why = evaluate_wide(j)
+                if not r:
+                    _bump(stats["rejected"], why)
+                    _note_eval_reject(j, why)
+                    continue
+                pool.append(r)
+        for name, fn in (("USAJOBS", fetch_usajobs), ("Jobs NYC", fetch_jobs_nyc), ("Himalayas", fetch_himalayas)):
+            try:
+                ingest(name, fn())
+            except Exception as exc:
+                code = type(exc).__name__
+                print(f"{name} failed: {code}")
+                ingest(name, {"status": "failed", "jobs": [], "error": code, "message": f"{name} failed: {code}"})
+    all_kept = dedupe_leads(pool)
     if run == "nyc":
         # Same-requisition office twins inside the NYC page collapse to one row first.
         nyc_rows = collapse_nyc_page_twins([l for l in all_kept if assign_run(l) == "nyc"])
@@ -2570,6 +2780,9 @@ def main(argv=None):
             stats["sources"]["Adzuna"]["leads"] += 1
         elif l.get("source") in stats["sources"]:
             stats["sources"][l["source"]]["leads"] += 1
+        also = cross_source_note(l)
+        if also:
+            l["notes"] = f"{l['notes']}, {also}" if l.get("notes") else also
         if run == "national" and l.get("degree"):
             dl = degree_label(l["degree"])
             l["notes"] = f"{l['notes']}, {dl}" if l.get("notes") else dl
