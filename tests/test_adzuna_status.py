@@ -129,13 +129,14 @@ class RunStatus(unittest.TestCase):
 
         out, _ = run(getter)
         self.assertEqual(out["status"], "failed")
-        self.assertEqual(out["error"], "TimeoutError")
-        self.assertEqual(out["message"], "Adzuna failed: TimeoutError on first call")
+        self.assertEqual(out["error"], "TimeoutError: boom")
+        self.assertEqual(out["message"], "Adzuna failed: TimeoutError: boom on first call")
 
     def test_malformed_payload_is_failed_not_a_crash(self):
         out, _ = run(lambda url: {"results": 5})
         self.assertEqual(out["status"], "failed")
-        self.assertEqual(out["error"], "TypeError")
+        self.assertIn("TypeError", out["error"])
+        self.assertIn("not iterable", out["error"])
 
     def test_credentials_unset_is_still_skipped(self):
         env = {k: v for k, v in os.environ.items() if k not in ENV}
@@ -267,7 +268,7 @@ class MainWiring(unittest.TestCase):
     def test_unexpected_exception_in_fetch_adzuna_does_not_crash_the_pipeline(self):
         st = self._main(boom=ValueError("bad"))["sources"]["Adzuna"]
         self.assertEqual(st["status"], "failed")
-        self.assertEqual(st["error_code"], "ValueError")
+        self.assertEqual(st["error_code"], "ValueError: bad")
 
 
 def stats_with(status=None, message=None, error=None):

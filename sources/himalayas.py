@@ -11,7 +11,7 @@ That cap is the whole remote feed this run will see.
 import urllib.parse
 from datetime import datetime, timezone
 
-from sources.http_json import error_code, get_json
+from sources.http_json import get_json, log_exception
 
 API = "https://himalayas.app/jobs/api/search"
 PAGE_SIZE = 20
@@ -208,13 +208,15 @@ def fetch_himalayas(get_fn=None, log=None, sleep_fn=None, queries=None, max_page
                         try:
                             data = getter(url, None) or {}
                         except Exception as again:
-                            errors.append(error_code(again))
-                            log(f"Himalayas request failed: {error_code(again)}")
+                            brief = log_exception("Himalayas request failed", again)
+                            errors.append(brief)
+                            log(f"Himalayas request failed: {brief}")
                             stop = True
                             break
                     else:
-                        errors.append(error_code(exc))
-                        log(f"Himalayas request failed: {error_code(exc)}")
+                        brief = log_exception("Himalayas request failed", exc)
+                        errors.append(brief)
+                        log(f"Himalayas request failed: {brief}")
                         stop = True
                         break
                 if not isinstance(data, dict):

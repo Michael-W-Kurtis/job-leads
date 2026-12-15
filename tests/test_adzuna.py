@@ -170,7 +170,7 @@ class CredentialsAndFetch(unittest.TestCase):
         self.assertEqual(out["status"], "failed")
         self.assertEqual(out["jobs"], [])
         self.assertEqual(out["calls"], 0)
-        self.assertEqual(logs, ["Adzuna request failed: HTTP 403"])
+        self.assertEqual(logs, ["Adzuna request failed: HTTP 403: no"])
         self.assertTrue(all("test-key" not in line and "secret" not in line for line in logs))
 
     def test_search_url_uses_us_endpoint_and_page_number(self):

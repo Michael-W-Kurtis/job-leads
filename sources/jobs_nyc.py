@@ -8,7 +8,7 @@ job_id. Titles are filtered with the same TITLE_RE as the rest of the run.
 import os
 import urllib.parse
 
-from sources.http_json import error_code, get_json
+from sources.http_json import get_json, log_exception
 
 API = "https://data.cityofnewyork.us/resource/kpav-sd4t.json"
 PAGE_SIZE = 500
@@ -156,9 +156,9 @@ def fetch_jobs_nyc(get_fn=None, log=None, env=None, title_ok=None):
         try:
             data = getter(_page_url(page * PAGE_SIZE), headers)
         except Exception as exc:
-            code = error_code(exc)
-            errors.append(code)
-            log(f"Jobs NYC request failed: {code}")
+            brief = log_exception("Jobs NYC request failed", exc)
+            errors.append(brief)
+            log(f"Jobs NYC request failed: {brief}")
             break
         if not isinstance(data, list):
             errors.append("bad payload")
