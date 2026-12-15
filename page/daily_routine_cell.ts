@@ -187,6 +187,9 @@ if (isComplete(delivery) && forToday(delivery, today)) {
     fetchedThisRun = true;
     const out = redact(fetch.stdout + "\n" + fetch.stderr);
     if (out.includes("Adzuna skipped")) adzunaSkipped = true;
+    // NY Metro fetch exits 2 after writing latest.json when a source is failed,
+    // partial, or skipped for missing credentials. Non-zero is still a failure
+    // here; today's file is still read below when run_at is present.
     if (fetch.status !== "exited" || fetch.exitCode !== 0) {
       failures.push("the job fetch failed" + (fetch.exitCode != null ? " (exit " + fetch.exitCode + ")" : " (" + fetch.status + ")"));
     }

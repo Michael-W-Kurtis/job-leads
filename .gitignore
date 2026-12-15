@@ -8,3 +8,4 @@ history/
 latest-*.json
 .seen-*.json
 .runs/
+logs/
