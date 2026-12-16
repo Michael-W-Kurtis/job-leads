@@ -4,9 +4,9 @@
 Usage: tg_run.py --run {nyc,regional,national} [--page URL] [--top N] [--header TEXT] [--dry-run]
 Reads latest.json (nyc), latest-regional.json, or latest-national.json.
 Default posts only leads with new=true. --dry-run prints the messages and sends nothing.
-Token: env TELEGRAM_JOBLEADS_BOT_TOKEN. Channel id: .channel_id (gitignored).
-tg_jobs.py is left as is for the current single-run routine; tg_run.py --run nyc
-builds the same lead lines.
+Token: TELEGRAM_JOBLEADS_BOT_TOKEN, or TELEGRAM_BOT_TOKEN when that is unset.
+Chat: .channel_id (gitignored) when that file has an id, otherwise TELEGRAM_CHAT_ID.
+tg_jobs.py uses the same fallback. tg_run.py --run nyc builds the same lead lines.
 """
 import argparse, html, json, os, sys, urllib.parse, urllib.request
 
@@ -68,17 +68,48 @@ def build_messages(payload, run, page="", top=None, header=""):
     return msgs
 
 
-def send(text, tok, chat):
+def telegram_creds(env=None, here=None):
+    """Bot token and chat id. Old names win; TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID are the fallback.
+
+    Returns (token, chat, missing). missing is a list of human labels when a value
+    is absent. The token itself is never included.
+    """
+    env = os.environ if env is None else env
+    here = HERE if here is None else here
+    token = (env.get("TELEGRAM_JOBLEADS_BOT_TOKEN") or "").strip() or (env.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    chat = ""
+    try:
+        with open(os.path.join(here, ".channel_id")) as f:
+            chat = f.read().strip()
+    except OSError:
+        chat = ""
+    if not chat:
+        chat = (env.get("TELEGRAM_CHAT_ID") or "").strip()
+    missing = []
+    if not token:
+        missing.append("TELEGRAM_BOT_TOKEN or TELEGRAM_JOBLEADS_BOT_TOKEN")
+    if not chat:
+        missing.append("TELEGRAM_CHAT_ID or .channel_id")
+    return token, chat, missing
+
+
+def creds_message(missing):
+    return "Telegram leads not sent: " + " and ".join(missing) + " unset"
+
+
+def send(text, tok, chat, opener=None):
     data = urllib.parse.urlencode({"chat_id": chat, "text": text, "parse_mode": "HTML",
                                    "disable_web_page_preview": "true"}).encode()
+    opener = opener or urllib.request.urlopen
     err = None
     for _ in range(3):
         try:
-            r = json.load(urllib.request.urlopen(f"https://api.telegram.org/bot{tok}/sendMessage", data, timeout=20))
+            r = json.load(opener(f"https://api.telegram.org/bot{tok}/sendMessage", data, timeout=20))
             if r.get("ok"):
                 return True
         except Exception as ex:
             err = ex
+    # Type name only. The exception text contains the request URL, which holds the token.
     print("FAILED:", type(err).__name__ if err else "send")
     return False
 
@@ -100,9 +131,10 @@ def main(argv=None):
     if a.dry_run:
         print("\n----\n".join(msgs))
         return 0
-    tok = os.environ.get("TELEGRAM_JOBLEADS_BOT_TOKEN")
-    with open(os.path.join(HERE, ".channel_id")) as f:
-        chat = f.read().strip()
+    tok, chat, missing = telegram_creds()
+    if missing:
+        print(creds_message(missing))
+        return 1
     ok = all(send(m, tok, chat) for m in msgs)
     print("ok" if ok else "FAILED")
     return 0 if ok else 1
