@@ -84,12 +84,20 @@ python3 fetch_jobs.py --test-alert
 
 Run it once a day on lobster. The other two runs are not scheduled here. Nothing in this repo installs a timer; user `mwk`, clone under `~/git`, adds one of the following. `fetch_jobs.py` does not load `.env`. Export the variables (including `USAJOBS_EMAIL`, `TELEGRAM_BOT_TOKEN`, and `TELEGRAM_CHAT_ID`), or let cron and systemd load them as shown. The cron line creates `logs/` (`logs/` is gitignored). A source problem exits 2, so cron can treat that run as failed; the JSON is still in the log and in `latest.json`.
 
-Cron (`crontab -e` as `mwk`). `CRON_TZ` applies when cron supports it; if the box is UTC and `CRON_TZ` is ignored, use `15 12` instead of `15 7`.
+Cron (`crontab -e` as `mwk`). This is the 10:30 line already on lobster, with the poster added. `tg_run.py` runs even when the fetch exits 2 (a source-failure alert). If the fetch failed, cron still exits with that status after the leads are posted; otherwise it exits with the poster's status. `CRON_TZ` applies when cron supports it.
 
 ```
 CRON_TZ=America/New_York
-15 7 * * * cd "$HOME/git/job-leads" && mkdir -p logs && (set -a; [ -f .env ] && . ./.env; set +a; exec /usr/bin/python3 fetch_jobs.py --run nyc) >> "$HOME/git/job-leads/logs/nyc.log" 2>&1
+30 10 * * * cd "$HOME/git/job-leads" && mkdir -p logs && (set -a; [ -f .env ] && . ./.env; set +a; /usr/bin/python3 fetch_jobs.py --run nyc; fetch_status=$?; /usr/bin/python3 tg_run.py --run nyc; post_status=$?; if [ "$fetch_status" -ne 0 ]; then exit "$fetch_status"; fi; exit "$post_status") >> "$HOME/git/job-leads/logs/nyc.log" 2>&1
 ```
+
+Post today's leads once, without fetching again:
+
+```
+cd "$HOME/git/job-leads" && set -a && [ -f .env ] && . ./.env && set +a && python3 tg_run.py --run nyc
+```
+
+No new leads prints `no new leads; nothing sent` and exits 0. Missing `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` prints which one is unset and exits 1. The token is not printed.
 
 systemd user timer. `EnvironmentFile=-` skips a missing `.env`. The USAJOBS key file is read from `~/.ssh/api-keys/USAJOBS.key` even when it is not in `.env`.
 
@@ -103,7 +111,7 @@ Description=NY Metro job leads
 Type=oneshot
 WorkingDirectory=%h/git/job-leads
 EnvironmentFile=-%h/git/job-leads/.env
-ExecStart=/usr/bin/python3 fetch_jobs.py --run nyc
+ExecStart=/bin/sh -c '/usr/bin/python3 fetch_jobs.py --run nyc; fetch_status=$$?; /usr/bin/python3 tg_run.py --run nyc; post_status=$$?; if [ "$$fetch_status" -ne 0 ]; then exit "$$fetch_status"; fi; exit "$$post_status"'
 ```
 
 `~/.config/systemd/user/job-leads-nyc.timer`

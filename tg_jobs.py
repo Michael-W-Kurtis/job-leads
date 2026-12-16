@@ -2,15 +2,32 @@
 """Post the day's new leads from latest.json to the Telegram channel.
 Usage: tg_jobs.py [--top N] [--page URL] [--header TEXT]
 Default posts only leads with new=true. --top N posts the top N regardless (for tests).
-Token: env TELEGRAM_JOBLEADS_BOT_TOKEN. Channel id: .channel_id (gitignored)."""
+Token: TELEGRAM_JOBLEADS_BOT_TOKEN, or TELEGRAM_BOT_TOKEN when that is unset.
+Chat: .channel_id when that file has an id, otherwise TELEGRAM_CHAT_ID."""
 import os, sys, json, html, urllib.request, urllib.parse, argparse
 here = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
 ap.add_argument("--top", type=int); ap.add_argument("--page", default="")
 ap.add_argument("--header", default="")
 a = ap.parse_args()
-tok = os.environ.get("TELEGRAM_JOBLEADS_BOT_TOKEN")
-chat = open(os.path.join(here, ".channel_id")).read().strip()
+
+def creds():
+    """Same fallback as tg_run.telegram_creds. Kept here so this file runs on its own."""
+    tok = (os.environ.get("TELEGRAM_JOBLEADS_BOT_TOKEN") or "").strip() or (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    chat = ""
+    try:
+        chat = open(os.path.join(here, ".channel_id")).read().strip()
+    except OSError:
+        chat = ""
+    if not chat:
+        chat = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
+    missing = []
+    if not tok:
+        missing.append("TELEGRAM_BOT_TOKEN or TELEGRAM_JOBLEADS_BOT_TOKEN")
+    if not chat:
+        missing.append("TELEGRAM_CHAT_ID or .channel_id")
+    return tok, chat, missing
+
 d = json.load(open(os.path.join(here, "latest.json")))
 leads = sorted(d["leads"], key=lambda l: -l.get("score", 0))
 sel = leads[:a.top] if a.top else [l for l in leads if l.get("new")]
@@ -33,6 +50,10 @@ def send(text):
     print("FAILED:", type(err).__name__ if 'err' in dir() else "send"); return False
 if not sel:
     print("no new leads; nothing sent"); sys.exit(0)
+tok, chat, missing = creds()
+if missing:
+    print("Telegram leads not sent: " + " and ".join(missing) + " unset")
+    sys.exit(1)
 head = a.header or f"<b>{len(sel)} new job lead{'s' if len(sel)!=1 else ''} today</b>"
 if a.page: head += f'\nFull list: <a href="{e(a.page)}">NYC Job Leads</a>'
 warn = adzuna_line(d.get("stats"))
@@ -50,3 +71,5 @@ for it in items:
 msgs.append(cur)
 ok = all(send(m) for m in msgs)
 print("ok" if ok else "FAILED")
+if not ok:
+    sys.exit(1)
