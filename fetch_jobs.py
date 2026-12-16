@@ -1483,8 +1483,13 @@ def fetch_adzuna(get_fn=None, log=None, sleep_fn=None, retry_sleep_fn=None, run=
                             continue
                         page_jobs.append(job)
                 except Exception as e:
+                    from sources.http_json import exception_brief, log_exception
                     err = adzuna_error_code(e)
-                    log(f"Adzuna request failed: {err}")
+                    detail = exception_brief(e)
+                    if not str(err).startswith("HTTP"):
+                        err = detail
+                    log(f"Adzuna request failed: {detail}")
+                    log_exception("Adzuna request failed", e)
                     return False
                 calls_ok += 1
                 for job in page_jobs:
@@ -2625,14 +2630,8 @@ _CREDENTIAL_HINTS = ("credential", "api key", "usajobs_email", "app_id", "app_ke
 
 def redact_token(text, token=""):
     """Drop a bot token from text. Exception strings include it because it is in the URL."""
-    text = "" if text is None else str(text)
-    token = (token or "").strip()
-    if token:
-        text = text.replace(token, "***")
-        text = text.replace(urllib.parse.quote(token, safe=""), "***")
-    text = re.sub(r"/bot[^/\s\"']+", "/bot***", text)
-    text = re.sub(r"bot\d+:[A-Za-z0-9_-]+", "bot***", text)
-    return text
+    from sources.http_json import redact_secrets
+    return redact_secrets(text, [token] if token else ())
 
 
 def credential_skip(info):
@@ -2821,8 +2820,8 @@ def main(argv=None):
     try:
         az = fetch_adzuna(run=run)
     except Exception as e:  # never let Adzuna take down the ATS results
-        code = adzuna_error_code(e)
-        print(f"Adzuna request failed: {code}")
+        from sources.http_json import log_exception
+        code = log_exception("Adzuna request failed", e)
         az = adzuna_result("failed", [], 0, 0, error=code, run=run)
     s = stats["sources"]["Adzuna"] = {"boards_ok": 0, "postings": 0, "leads": 0, "api_calls": az.get("calls", 0), "status": az["status"]}
     if az["status"] == "skipped":
@@ -2910,9 +2909,9 @@ def main(argv=None):
             try:
                 ingest(name, fn())
             except Exception as exc:
-                code = type(exc).__name__
-                print(f"{name} failed: {code}")
-                ingest(name, {"status": "failed", "jobs": [], "error": code, "message": f"{name} failed: {code}"})
+                from sources.http_json import exception_brief, log_exception
+                brief = log_exception(f"{name} failed", exc)
+                ingest(name, {"status": "failed", "jobs": [], "error": brief, "message": f"{name} failed: {brief}"})
     all_kept = dedupe_leads(pool)
     if run == "nyc":
         # Same-requisition office twins inside the NYC page collapse to one row first.

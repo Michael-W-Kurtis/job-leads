@@ -14,7 +14,7 @@ does not call this fetcher.
 import os
 import urllib.parse
 
-from sources.http_json import error_code, get_json
+from sources.http_json import get_json, log_exception
 
 API = "https://data.usajobs.gov/api/search"
 DEFAULT_KEY_PATH = "~/.ssh/api-keys/USAJOBS.key"
@@ -103,8 +103,49 @@ def search_url(params, page):
     return API + "?" + urllib.parse.urlencode(q)
 
 
+def _as_text(value):
+    """Flatten a USAJOBS text field. Strings stay strings; lists of strings are joined.
+
+    MajorDuties is a list of strings in the live Search API (Fields=full) and a
+    single string in the published example. Joining the list with other strings
+    raises TypeError, which used to abort the whole source.
+    """
+    if value is None or isinstance(value, bool):
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (bytes, bytearray)):
+        return value.decode("utf-8", "replace")
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, dict):
+        if value.get("Content"):
+            return _as_text(value.get("Content"))
+        return ""
+    if isinstance(value, (list, tuple)):
+        return "\n".join(part for part in (_as_text(item) for item in value) if part)
+    return ""
+
+
+def _as_list(value):
+    if value is None or value == "":
+        return []
+    if isinstance(value, dict):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value]
+
+
+def _as_date(value):
+    text = _as_text(value).strip()
+    if len(text) >= 10 and text[4:5] == "-" and text[7:8] == "-":
+        return text[:10]
+    return ""
+
+
 def _annual_salary(remuneration):
-    for row in remuneration or []:
+    for row in _as_list(remuneration):
         if not isinstance(row, dict):
             continue
         interval = (row.get("RateIntervalCode") or "").strip().upper()
@@ -128,8 +169,16 @@ def _plain(text):
     return fetch_jobs.strip(text or "")
 
 
+def _user_details(desc):
+    user_area = desc.get("UserArea")
+    if not isinstance(user_area, dict):
+        return {}
+    details = user_area.get("Details")
+    return details if isinstance(details, dict) else {}
+
+
 def _remote_flag(desc):
-    details = ((desc.get("UserArea") or {}).get("Details") or {})
+    details = _user_details(desc)
     for obj in (desc, details):
         if not isinstance(obj, dict):
             continue
@@ -159,41 +208,41 @@ def usajobs_job(item, force_remote=False):
     desc = item.get("MatchedObjectDescriptor") or {}
     if not isinstance(desc, dict):
         return None
-    title = (desc.get("PositionTitle") or "").strip()
-    control = str(item.get("MatchedObjectId") or desc.get("PositionID") or "").strip()
+    title = _as_text(desc.get("PositionTitle")).strip()
+    control = _as_text(item.get("MatchedObjectId") or desc.get("PositionID")).strip()
     if not title or not control or control.lower() == "none":
         return None
-    apply_uri = desc.get("ApplyURI") or []
-    if isinstance(apply_uri, str):
-        apply_uri = [apply_uri]
     url = ""
-    for candidate in list(apply_uri) + [desc.get("PositionURI") or ""]:
-        if candidate:
-            url = str(candidate).strip()
+    for candidate in _as_list(desc.get("ApplyURI")) + _as_list(desc.get("PositionURI")):
+        text = _as_text(candidate).strip()
+        if text:
+            url = text
             break
     places, lat, lon = [], None, None
-    for loc in desc.get("PositionLocation") or []:
+    for loc in _as_list(desc.get("PositionLocation")):
+        if isinstance(loc, str) and loc not in places:
+            places.append(loc)
+            continue
         if not isinstance(loc, dict):
             continue
-        name = (loc.get("LocationName") or "").strip()
+        name = _as_text(loc.get("LocationName")).strip()
         if name and name not in places:
             places.append(name)
         if lat is None and loc.get("Latitude") not in (None, ""):
             lat, lon = loc.get("Latitude"), loc.get("Longitude")
-    location = (desc.get("PositionLocationDisplay") or "").strip() or "; ".join(places)
+    location = _as_text(desc.get("PositionLocationDisplay")).strip() or "; ".join(places)
     location = _mark_remote(location, force_remote or _remote_flag(desc))
-    details = ((desc.get("UserArea") or {}).get("Details") or {})
-    if not isinstance(details, dict):
-        details = {}
+    details = _user_details(desc)
     parts = [
-        desc.get("QualificationSummary") or "",
-        details.get("JobSummary") or "",
-        details.get("MajorDuties") or "",
-        details.get("Evaluations") or "",
-        details.get("Requirements") or "",
+        _as_text(desc.get("QualificationSummary")),
+        _as_text(details.get("JobSummary")),
+        _as_text(details.get("MajorDuties")),
+        _as_text(details.get("Evaluations")),
+        _as_text(details.get("Requirements")),
+        _as_text(details.get("KeyRequirements")),
     ]
-    posted = (desc.get("PublicationStartDate") or desc.get("PositionStartDate") or "")[:10]
-    company = (desc.get("OrganizationName") or desc.get("DepartmentName") or "").strip()
+    posted = _as_date(desc.get("PublicationStartDate")) or _as_date(desc.get("PositionStartDate"))
+    company = _as_text(desc.get("OrganizationName") or desc.get("DepartmentName")).strip()
     return dict(
         id=f"usajobs:{control}",
         title=title,
@@ -240,6 +289,7 @@ def fetch_usajobs(get_fn=None, log=None, env=None, sleep_fn=None):
         import time
         pause = lambda: time.sleep(0.2)
     headers = _headers(email, api_key)
+    secrets = (api_key, email)
     jobs, seen = [], set()
     errors, calls, fetched = [], 0, 0
     abort = False
@@ -255,9 +305,9 @@ def fetch_usajobs(get_fn=None, log=None, env=None, sleep_fn=None):
             try:
                 data = getter(search_url(params, page), headers) or {}
             except Exception as exc:
-                code = error_code(exc)
-                errors.append(code)
-                log(f"USAJOBS request failed: {code} ({label})")
+                brief = log_exception(f"USAJOBS request failed ({label})", exc, secrets)
+                errors.append(brief)
+                log(f"USAJOBS request failed: {brief} ({label})")
                 if getattr(exc, "code", None) in (401, 403):
                     abort = True
                 break
@@ -270,7 +320,13 @@ def fetch_usajobs(get_fn=None, log=None, env=None, sleep_fn=None):
             fetched += len(items)
             page_jobs = []
             for raw in items:
-                job = usajobs_job(raw, force_remote=force_remote)
+                try:
+                    job = usajobs_job(raw, force_remote=force_remote)
+                except Exception as exc:
+                    brief = log_exception("USAJOBS item failed", exc, secrets)
+                    errors.append(brief)
+                    log(f"USAJOBS item failed: {brief} ({label})")
+                    continue
                 if not job or job["id"] in seen:
                     continue
                 seen.add(job["id"])

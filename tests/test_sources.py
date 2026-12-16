@@ -1,4 +1,5 @@
 """USAJOBS, Jobs NYC, Himalayas, and cross-source dedup. HTTP is mocked."""
+import io
 import json
 import os
 import sys
@@ -231,6 +232,105 @@ class USAJobs(unittest.TestCase):
         kept, why = fj.evaluate_wide(job)
         self.assertIsNotNone(kept, why)
         self.assertEqual(kept["loc_class"], "Remote")
+
+    def test_list_duties_and_odd_shapes_do_not_raise(self):
+        """Fields=full returns MajorDuties as a list. Joining that list used to TypeError."""
+        item = json.loads(json.dumps(USA_ITEM))
+        desc = item["MatchedObjectDescriptor"]
+        desc["UserArea"] = {"Details": {
+            "MajorDuties": ["Administer Linux servers.", "Monitor the network."],
+            "JobSummary": "Keep the systems up.",
+            "KeyRequirements": ["1 year of experience with Linux."],
+            "WhoMayApply": {"Name": "United States Citizens", "Code": "15514"},
+        }}
+        desc["QualificationSummary"] = None
+        desc["PositionRemuneration"] = {
+            "MinimumRange": 60000, "MaximumRange": 80000,
+            "RateIntervalCode": "PA", "Description": "Per Year",
+        }
+        desc["PositionLocation"] = desc["PositionLocation"][0]
+        desc["ApplyURI"] = "https://www.usajobs.gov/job/21947200"
+        desc["PublicationStartDate"] = 20261201
+        desc["PositionStartDate"] = "2026-12-01T00:00:00Z"
+        job = usajobs.usajobs_job(item)
+        self.assertIsNotNone(job)
+        self.assertIn("Administer Linux servers.", job["desc"])
+        self.assertIn("Monitor the network.", job["desc"])
+        self.assertIn("1 year of experience with Linux.", job["desc"])
+        self.assertNotIn("United States Citizens", job["desc"])
+        self.assertEqual(job["posted"], "2026-12-01")
+        self.assertEqual(job["salary"], "$60,000–$80,000")
+        self.assertEqual(job["url"], "https://www.usajobs.gov/job/21947200")
+        self.assertEqual(job["location"], "New York, New York")
+        kept, why = fj.evaluate_wide(job)
+        self.assertIsNotNone(kept, why)
+
+    def test_fetch_keeps_a_page_of_list_duties(self):
+        item = json.loads(json.dumps(USA_ITEM))
+        item["MatchedObjectDescriptor"]["UserArea"] = {
+            "Details": {"MajorDuties": ["Administer Linux.", "1 year of experience."]}
+        }
+
+        def getter(url, headers):
+            if "Page=1" in url and "JobCategoryCode=2210" in url and "RemoteIndicator" not in url:
+                return {"SearchResult": {"SearchResultItems": [item], "UserArea": {"NumberOfPages": 1}}}
+            return {"SearchResult": {"SearchResultItems": [], "UserArea": {"NumberOfPages": 1}}}
+
+        out = usajobs.fetch_usajobs(
+            get_fn=getter, log=lambda *_: None, env=self._env(USAJOBS_API_KEY=SECRET))
+        self.assertEqual(out["status"], "ok", out.get("message"))
+        self.assertEqual([j["id"] for j in out["jobs"]], ["usajobs:21947200"])
+        self.assertIn("Administer Linux.", out["jobs"][0]["desc"])
+
+    def test_request_exception_keeps_the_message_and_redacts_the_key(self):
+        def getter(url, headers):
+            raise TypeError("sequence item 2: expected str instance, list found " + SECRET)
+
+        err = io.StringIO()
+        with mock.patch("sys.stderr", err):
+            out = usajobs.fetch_usajobs(
+                get_fn=getter, log=lambda *_: None, env=self._env(USAJOBS_API_KEY=SECRET))
+        self.assertEqual(out["status"], "failed")
+        self.assertIn("TypeError: sequence item 2", out["message"])
+        self.assertNotIn(SECRET, out["message"])
+        logged = err.getvalue()
+        self.assertIn("Traceback", logged)
+        self.assertIn("TypeError", logged)
+        self.assertNotIn(SECRET, logged)
+
+    def test_runner_keeps_the_exception_text_when_the_fetcher_raises(self):
+        tmp = tempfile.mkdtemp()
+        err = io.StringIO()
+
+        def boom():
+            raise TypeError("sequence item 2: expected str instance, list found " + SECRET)
+
+        empty = {"status": "ok", "jobs": []}
+        with mock.patch.object(fj, "GREENHOUSE", []), mock.patch.object(fj, "LEVER", []), \
+                mock.patch.object(fj, "ASHBY", []), \
+                mock.patch.object(fj, "fetch_adzuna", lambda run="nyc": fj.adzuna_result("ok", [], 1, 1)), \
+                mock.patch.object(fj, "fetch_usajobs", boom), \
+                mock.patch.object(fj, "fetch_jobs_nyc", lambda **k: empty), \
+                mock.patch.object(fj, "fetch_himalayas", lambda **k: empty), \
+                mock.patch.object(fj, "OUT", os.path.join(tmp, "latest.json")), \
+                mock.patch.object(fj, "STATE", os.path.join(tmp, "seen.json")), \
+                mock.patch.object(fj, "HERE", tmp), \
+                mock.patch.object(fj, "enrich_adzuna_jobs"), \
+                mock.patch.object(fj, "apply_hosted_career_urls", lambda leads, **k: {}), \
+                mock.patch.object(fj, "annotate_dead_links", lambda leads, **k: leads), \
+                mock.patch("sys.stderr", err), \
+                mock.patch.dict(os.environ, {
+                    "USAJOBS_API_KEY": SECRET, "TELEGRAM_BOT_TOKEN": "", "TELEGRAM_CHAT_ID": "",
+                }):
+            code = fj.main(["--run", "nyc"])
+        stats = json.load(open(os.path.join(tmp, "latest.json")))["stats"]["sources"]["USAJOBS"]
+        self.assertEqual(code, 2)
+        self.assertEqual(stats["status"], "failed")
+        self.assertIn("sequence item 2", stats["message"])
+        self.assertNotIn(SECRET, stats["message"])
+        logged = err.getvalue()
+        self.assertIn("Traceback", logged)
+        self.assertNotIn(SECRET, logged)
 
 
 class JobsNYC(unittest.TestCase):
