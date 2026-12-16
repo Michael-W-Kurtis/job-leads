@@ -36,6 +36,29 @@ def where(run, lead):
     return loc
 
 
+def via_label(lead):
+    """'via Adzuna' or 'via Adzuna, also Greenhouse'. Empty when no source is recorded."""
+    lead = lead or {}
+    primary = str(lead.get("source") or "").strip()
+    raw = lead.get("sources") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    names = []
+    for item in raw:
+        name = str(item or "").strip()
+        if name and name not in names:
+            names.append(name)
+    if primary:
+        if primary in names:
+            names.remove(primary)
+        names.insert(0, primary)
+    if not names:
+        return ""
+    if len(names) == 1:
+        return "via " + names[0]
+    return "via " + names[0] + ", also " + ", ".join(names[1:])
+
+
 def build_messages(payload, run, page="", top=None, header=""):
     leads = sorted(payload.get("leads") or [], key=lambda l: -l.get("score", 0))
     sel = leads[:top] if top else [l for l in leads if l.get("new")]
@@ -55,7 +78,7 @@ def build_messages(payload, run, page="", top=None, header=""):
     items = []
     for l in sel:
         bits = [f'<a href="{e(l["url"])}">{e(l["title"].strip())}</a>', f'<b>{e(l["company"])}</b>']
-        meta = " · ".join(x for x in [where(run, l), l.get("salary") or "", l.get("category") or ""] if x)
+        meta = " · ".join(x for x in [where(run, l), l.get("salary") or "", l.get("category") or "", via_label(l)] if x)
         items.append("\u2022 " + " at ".join(bits) + f"\n  {e(meta)}")
     msgs, cur = [], head
     for it in items:
