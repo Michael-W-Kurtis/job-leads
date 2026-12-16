@@ -485,6 +485,37 @@ class Telegram(unittest.TestCase):
         msg = tg_run.build_messages(payload, "nyc")[0]
         self.assertIn("<b>1 new job lead today</b>", msg)
         self.assertIn("Remote · Support/IT", msg)
+        self.assertNotIn("via ", msg)
+
+    def test_source_line_names_the_board_and_the_others(self):
+        self.assertEqual(tg_run.via_label({}), "")
+        self.assertEqual(tg_run.via_label({"source": "Adzuna"}), "via Adzuna")
+        self.assertEqual(
+            tg_run.via_label({"source": "Adzuna", "sources": ["Adzuna", "Greenhouse"]}),
+            "via Adzuna, also Greenhouse")
+        self.assertEqual(
+            tg_run.via_label({"sources": ["USAJOBS", "Jobs NYC"]}),
+            "via USAJOBS, also Jobs NYC")
+        payload = {"leads": [dict(
+            title="IT Support", company="Acme", url="https://e.x/1", score=3, new=True,
+            loc_class="NYC", category="Support/IT", salary="$60K",
+            source="Adzuna", sources=["Adzuna", "Greenhouse"])]}
+        msg = tg_run.build_messages(payload, "nyc")[0]
+        self.assertIn("NYC · $60K · Support/IT · via Adzuna, also Greenhouse", msg)
+
+    def test_top_posts_every_selected_lead_under_the_length_cap(self):
+        leads = [dict(
+            title=f"Linux Admin {i}", company="Acme", url=f"https://e.x/{i}", score=i, new=False,
+            loc_class="Remote", category="Sysadmin/Linux", source="Himalayas",
+            sources=["Himalayas", "Lever"] if i == 1 else ["Himalayas"])
+            for i in range(173)]
+        msgs = tg_run.build_messages({"leads": leads}, "nyc", top=173)
+        self.assertGreater(len(msgs), 1)
+        self.assertTrue(all(len(m) <= 3800 for m in msgs))
+        blob = "\n".join(msgs)
+        self.assertEqual(blob.count("via Himalayas"), 173)
+        self.assertIn("via Himalayas, also Lever", blob)
+        self.assertIn("<b>173 new job leads today</b>", msgs[0])
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ Default posts only leads with new=true. --top N posts the top N regardless (for 
 Token: TELEGRAM_JOBLEADS_BOT_TOKEN, or TELEGRAM_BOT_TOKEN when that is unset.
 Chat: .channel_id when that file has an id, otherwise TELEGRAM_CHAT_ID."""
 import os, sys, json, html, urllib.request, urllib.parse, argparse
+import tg_run
 here = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
 ap.add_argument("--top", type=int); ap.add_argument("--page", default="")
@@ -62,7 +63,7 @@ items = []
 for l in sel:
     bits = [f'<a href="{e(l["url"])}">{e(l["title"].strip())}</a>', f'<b>{e(l["company"])}</b>']
     loc = "Remote" if l.get("loc_class") == "Remote" else "NYC"
-    meta = " · ".join(x for x in [loc, l.get("salary") or "", l.get("category") or ""] if x)
+    meta = " · ".join(x for x in [loc, l.get("salary") or "", l.get("category") or "", tg_run.via_label(l)] if x)
     items.append("\u2022 " + " at ".join(bits) + f"\n  {e(meta)}")
 msgs, cur = [], head
 for it in items:
