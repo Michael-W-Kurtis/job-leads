@@ -1009,17 +1009,210 @@ def ai_training_gig(*texts):
     return bool(blob and AI_TRAINING_GIG_RE.search(blob))
 
 
-# Guard / patrol work and teaching posts that match "security" or "cyber" in the title.
+# Guard / patrol / alarm work and teaching posts that match "security" or "cyber" in the title.
+# Title-only: IT and cybersecurity ads may mention access control or CCTV in the body.
 PHYSICAL_SECURITY_TITLE_RE = re.compile(
-    r"(?<!information )(?<!cyber )(?<!it )\bsecurity\s+(?:officer|guard|patrol|supervisor|agent|screener)s?\b"
-    r"|\b(?:armed|unarmed)\s+(?:security|guard|officer)|\bloss\s+prevention\b",
+    r"(?<!information )(?<!cyber )(?<!it )\bsecurity\s+(?:officer|guard|patrol|supervisor|agent|screener|systems?)s?\b"
+    r"|\b(?:armed|unarmed)\s+(?:security|guard|officer)|\bloss\s+prevention\b"
+    r"|\balarm\b|\bpatrol\b|\bsecurity\s+guards?\b",
     re.I,
 )
 TEACHING_TITLE_RE = re.compile(r"\bfaculty\b|\bprofessor\b|\badjunct\b|\binstructor\b|\blecturer\b", re.I)
 
+# Spoken / written human languages other than English. "programming language" is not in this list.
+_NON_ENGLISH_LANG = (
+    r"spanish|french|japanese|chinese|mandarin|cantonese|korean|german|portuguese|"
+    r"italian|arabic|hindi|russian|vietnamese|tagalog|polish|hebrew|dutch|greek|"
+    r"turkish|thai|urdu|bengali|punjabi|farsi|persian|ukrainian|romanian|czech|"
+    r"hungarian|swedish|norwegian|danish|finnish|filipino|haitian|creole"
+)
+NON_ENGLISH_LANG_RE = re.compile(r"\b(?:" + _NON_ENGLISH_LANG + r")\b", re.I)
+BILINGUAL_RE = re.compile(r"\b(?:bilingual|multilingual)\b", re.I)
+LANG_PAIR_RE = re.compile(
+    r"\benglish\s*[/\-]\s*(?:" + _NON_ENGLISH_LANG + r")\b"
+    r"|\b(?:" + _NON_ENGLISH_LANG + r")\s*[/\-]\s*english\b",
+    re.I,
+)
+LANG_LEVEL_RE = re.compile(
+    r"\b(?:" + _NON_ENGLISH_LANG + r")\s*:\s*(?:basic|proficient|fluent|native|conversational|intermediate|advanced)\b",
+    re.I,
+)
+LANG_FLUENCY_RE = re.compile(
+    r"\b(?:professional\s+)?(?:fluen(?:t|cy)|proficien(?:t|cy)|native(?:\s+speaker)?)\s+"
+    r"(?:in\s+)?(?:" + _NON_ENGLISH_LANG + r")\b"
+    r"|\b(?:" + _NON_ENGLISH_LANG + r")\s+(?:fluen(?:t|cy)|proficien(?:t|cy)|required)\b",
+    re.I,
+)
+LANG_OPTIONAL_RE = re.compile(
+    r"\b(?:plus|preferred|prefer(?:red)?|welcome[sd]?|nice to have|a plus|optional|bonus|desired|asset)\b",
+    re.I,
+)
+INTERN_REQUIRED_RE = re.compile(
+    r"\b(?:previous|prior|former)\b.{0,48}\bintern(?:ships?)?\b"
+    r"|\b(?:previous|prior|former)\s+and/or\s+active\b.{0,48}\bintern"
+    r"|\bactive\s+(?:\w+\s+){0,3}internships?\b"
+    r"|\bcurrent\s+(?:\w+\s+){0,3}internships?\b.{0,24}\brequired\b"
+    r"|\bformer\s+interns?\b"
+    r"|\bmust\s+(?:have\s+been|be)\s+(?:an?\s+)?(?:former\s+)?interns?\b"
+    r"|\bcompleted\s+(?:an?\s+)?(?:previous\s+|prior\s+)?(?:\w+\s+){0,3}internship\b",
+    re.I | re.S,
+)
+CONTRACT_BID_RE = re.compile(
+    r"\bRFP\s*[-#:]?\s*\d|\brequest for proposals?\b|\bworkshare\b|"
+    r"\bconsultant applicant\b|\bindividual consultant application\b|"
+    r"\bcompetitive procurement\b",
+    re.I,
+)
+CONTRACT_BID_TITLE_RE = re.compile(r"\bRFP\b|\brequest for proposals?\b", re.I)
+DESC_LOCATION_LINE_RE = re.compile(
+    r"(?im)^\s*(?:work\s+)?location\s*:\s*(.+?)\s*$"
+)
+BASED_OUT_OF_RE = re.compile(
+    r"\bbased out of\s+([A-Za-z][A-Za-z0-9 .'-]{1,40}?,\s*[A-Za-z.]{2,}(?:\s+[A-Za-z.]{2,})?)",
+    re.I,
+)
+ONSITE_IN_RE = re.compile(
+    r"\b(?:fully\s+)?on-?site(?:\s+position)?\s+in\s+"
+    r"([A-Za-z][A-Za-z0-9 .'-]{1,40}?,\s*[A-Za-z.]{2,}(?:\s+[A-Za-z.]{2,})?)",
+    re.I,
+)
+_REMOTE_LOCATION_FILLER_RE = re.compile(
+    r"^(?:remote|united states|usa|u\.s\.a?|us|worldwide|anywhere|global)"
+    r"(?:\s*[,/|-]\s*(?:remote|united states|usa|u\.s\.a?|us|worldwide|anywhere|global))*$",
+    re.I,
+)
+
 
 def physical_security_or_teaching_title(title):
     return bool(PHYSICAL_SECURITY_TITLE_RE.search(title or "") or TEACHING_TITLE_RE.search(title or ""))
+
+
+def _optional_language_mention(text, start, end):
+    a, b = _sentence_bounds(text, start, end)
+    return bool(LANG_OPTIONAL_RE.search(text[a:b]))
+
+
+def language_requirement(title, desc=""):
+    """True when the title or description requires a non-English language.
+
+    Optional / plus / preferred / welcomed mentions stay eligible. Bare English
+    requirements and "programming language" do not count.
+    """
+    title = title or ""
+    desc = desc or ""
+    if BILINGUAL_RE.search(title) or LANG_PAIR_RE.search(title) or NON_ENGLISH_LANG_RE.search(title):
+        return True
+    blob = title + "\n" + desc
+    for rx in (BILINGUAL_RE, LANG_PAIR_RE, LANG_LEVEL_RE, LANG_FLUENCY_RE, NON_ENGLISH_LANG_RE):
+        for m in rx.finditer(blob):
+            if rx is NON_ENGLISH_LANG_RE:
+                # A bare language name in the body is not enough; require a
+                # fluency / pair / level / bilingual cue in the same sentence.
+                a, b = _sentence_bounds(blob, m.start(), m.end())
+                sent = blob[a:b]
+                if not (BILINGUAL_RE.search(sent) or LANG_PAIR_RE.search(sent)
+                        or LANG_LEVEL_RE.search(sent) or LANG_FLUENCY_RE.search(sent)
+                        or re.search(r"\blanguage\s*:", sent, re.I)):
+                    continue
+            if _optional_language_mention(blob, m.start(), m.end()):
+                continue
+            return True
+    return False
+
+
+def prior_internship_required(desc):
+    """True when the description requires a previous, current, or active internship."""
+    text = desc or ""
+    for m in INTERN_REQUIRED_RE.finditer(text):
+        a, b = _sentence_bounds(text, m.start(), m.end())
+        sent = text[a:b]
+        if LANG_OPTIONAL_RE.search(sent) or re.search(r"\b(?:plus|preferred|nice to have)\b", sent, re.I):
+            continue
+        return True
+    return False
+
+
+def contract_bid_listing(title, desc=""):
+    """True for RFP / workshare / consultant-bid listings, not ordinary jobs."""
+    if CONTRACT_BID_TITLE_RE.search(title or ""):
+        return True
+    return bool(CONTRACT_BID_RE.search((title or "") + "\n" + (desc or "")))
+
+
+def _clean_desc_location(raw):
+    loc = re.sub(r"\s+", " ", (raw or "").strip(" .;|-"))
+    loc = re.split(r"\s*[;|/]\s*|\s+or\s+", loc, maxsplit=1, flags=re.I)[0].strip()
+    loc = re.sub(r"\s*\(.*\)$", "", loc).strip()
+    if not loc or _REMOTE_LOCATION_FILLER_RE.match(loc) or REMOTE_RE.search(loc):
+        return ""
+    return loc
+
+
+def description_workplace_locations(desc):
+    """Explicit workplace places named in a posting body."""
+    text = desc or ""
+    found = []
+    for m in DESC_LOCATION_LINE_RE.finditer(text):
+        # Keep every city on a multi-city Location line so NYC can win.
+        parts = re.split(r"\s*[;|]\s*|\s+or\s+|\s*/\s*", m.group(1))
+        for part in parts:
+            loc = _clean_desc_location(part)
+            if loc:
+                found.append(loc)
+    for rx in (BASED_OUT_OF_RE, ONSITE_IN_RE):
+        for m in rx.finditer(text):
+            loc = _clean_desc_location(m.group(1))
+            if loc:
+                found.append(loc)
+    # Preserve order, drop duplicates.
+    out, seen = [], set()
+    for loc in found:
+        key = loc.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(loc)
+    return out
+
+
+def classify_location(loc, wide=False):
+    lc = loc_class(loc)
+    if not lc and wide and loc and not REMOTE_RE.search(loc) and is_us_location(loc):
+        return "Other"
+    return lc
+
+
+def refine_location_from_desc(location, desc, wide=False, tagged_lc=None):
+    """Override a mis-tagged location when the body names an explicit workplace.
+
+    Multi-city bodies that include NYC stay NYC. Remote-tagged Himalayas ads
+    with a "Location: City, State" line are treated as that place.
+    """
+    tagged = location or ""
+    if tagged_lc is None:
+        tagged_lc = classify_location(tagged, wide=wide)
+    places = description_workplace_locations(desc)
+    if not places:
+        return tagged, tagged_lc
+    classified = [(p, classify_location(p, wide=wide)) for p in places]
+    if any(lc == "NYC" for _p, lc in classified):
+        nyc_place = next(p for p, lc in classified if lc == "NYC")
+        return (tagged if tagged_lc == "NYC" else nyc_place), "NYC"
+    # Only override when the board tag is NYC/Remote (the mis-tag cases) or the
+    # body is explicit about an onsite / based-out-of / Location line.
+    explicit = bool(DESC_LOCATION_LINE_RE.search(desc or "") or BASED_OUT_OF_RE.search(desc or "")
+                    or ONSITE_IN_RE.search(desc or ""))
+    if not explicit:
+        return tagged, tagged_lc
+    place, lc = classified[0]
+    # evaluate() drops places loc_class cannot name (Chicago, Blackshear).
+    # evaluate_wide() keeps a US place as Other.
+    if not lc and is_us_location(place):
+        lc = "Other" if wide else None
+    if tagged_lc not in ("NYC", "Remote", None) and tagged_lc == lc:
+        return tagged, tagged_lc
+    if tagged_lc in ("NYC", "Remote") or (tagged_lc and lc != tagged_lc) or lc is None:
+        return place, lc
+    return tagged, tagged_lc
 
 
 def clinical_title(title):
@@ -1254,6 +1447,14 @@ def adzuna_clean_url(url):
     return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(q)))
 
 
+def adzuna_apply_url(raw):
+    """Stable Adzuna details URL. Signed /land/ad/?se=&v= redirects expire."""
+    jid = str((raw or {}).get("id") or "").strip()
+    if jid and jid != "None":
+        return ADZUNA_DETAILS.format(id=jid)
+    return adzuna_clean_url((raw or {}).get("redirect_url") or "")
+
+
 def adzuna_job(raw):
     """Normalize one Adzuna search hit to the common job dict."""
     company = ((raw.get("company") or {}) if isinstance(raw.get("company"), dict) else {}).get("display_name") or ""
@@ -1266,7 +1467,7 @@ def adzuna_job(raw):
         title=raw.get("title") or "",
         company=company,
         location=location,
-        url=adzuna_clean_url(raw.get("redirect_url") or ""),
+        url=adzuna_apply_url(raw),
         posted=created[:10],
         desc=strip(raw.get("description") or ""),
         salary=adzuna_salary(raw),
@@ -1794,6 +1995,10 @@ def _evaluate(j, wide=False):
             return None, "irrelevant title"
         if physical_security_or_teaching_title(title):
             return None, "irrelevant title"
+        if language_requirement(title, ""):
+            return None, "language"
+        if contract_bid_listing(title, ""):
+            return None, "contract bid"
         lc = loc_class(j["location"])
         if not lc and wide and not REMOTE_RE.search(j["location"] or "") and (
                 j["source"] == "Adzuna" or is_us_location(j["location"])):
@@ -1804,6 +2009,17 @@ def _evaluate(j, wide=False):
     if clinical_title(title) or social_cx_title(title) or coordinator_without_tech(title) or network_on_chip_title(title):
         return None, "irrelevant title"
     if ai_training_gig(title, desc): return None, "irrelevant title"
+    if language_requirement(title, desc): return None, "language"
+    if prior_internship_required(desc): return None, "internship"
+    if contract_bid_listing(title, desc): return None, "contract bid"
+    if not j["source"].startswith("HN"):
+        new_loc, new_lc = refine_location_from_desc(
+            j.get("location") or "", desc, wide=wide, tagged_lc=lc)
+        if new_loc and new_loc != (j.get("location") or ""):
+            j["location"] = new_loc
+        lc = new_lc
+        if not lc:
+            return None, "location"
     over, ylabel = years_req(title, desc)
     # evaluate(): Regional (Long Island, Westchester/Rockland, NJ) skips the
     # years cap; NYC, Upstate, and Remote drop a minimum above 2.
@@ -1968,8 +2184,38 @@ def apply_hosted_career_urls(leads, slugs_by_board=None, get_text_fn=None):
 def _urlopen(req, timeout):
     return urllib.request.urlopen(req, timeout=timeout)
 
+EXPIRED_BODY_RE = re.compile(
+    r"no longer available|"
+    r"no longer accepting applications|"
+    r"\b(?:job|position|posting|listing|role)\s+is\s+closed\b|"
+    r"\b(?:this\s+)?(?:job|position|posting|listing|role)\s+has\s+expired\b|"
+    r"sorry,?\s+this job is no longer available",
+    re.I,
+)
+_LINK_BODY_LIMIT = 120000
+
+
+def expired_posting_body(text):
+    """True when a 200 page is a closed/expired posting (soft-404)."""
+    return bool(text and EXPIRED_BODY_RE.search(text))
+
+
+def _read_link_body(resp):
+    try:
+        raw = resp.read(_LINK_BODY_LIMIT)
+    except Exception:
+        return ""
+    if isinstance(raw, bytes):
+        return raw.decode("utf-8", "replace")
+    return str(raw or "")
+
+
 def link_status(url, timeout=8, cache=None, urlopen=_urlopen):
-    """Return (kind, code, final_url). kind is 'dead' only for 404/410; 403/timeouts/other errors are 'ok'."""
+    """Return (kind, code, final_url).
+
+    kind is 'dead' for 404/410 and for HTTP 200 pages whose body says the job
+    is closed or expired. Follows redirects. 403/timeouts/other errors are 'ok'.
+    """
     if cache is not None and url in cache:
         return cache[url]
 
@@ -1978,29 +2224,38 @@ def link_status(url, timeout=8, cache=None, urlopen=_urlopen):
         try:
             with urlopen(req, timeout=timeout) as r:
                 code = getattr(r, "status", None) or r.getcode()
-                return code, r.geturl() or url
+                body = _read_link_body(r) if method == "GET" else ""
+                return code, r.geturl() or url, body
         except urllib.error.HTTPError as e:
             final = e.geturl() if hasattr(e, "geturl") else url
-            return e.code, final or url
+            body = ""
+            if method == "GET":
+                try:
+                    body = _read_link_body(e)
+                except Exception:
+                    body = ""
+            return e.code, final or url, body
         except Exception:
-            return None, url
+            return None, url, ""
 
-    code, final = once("HEAD")
-    if code not in (200, 401, 403, 429):
-        gcode, gfinal = once("GET")
+    code, final, body = once("HEAD")
+    # HEAD 200 still needs a GET: expired Dice/PwC pages return 200 with closed text.
+    if code not in (401, 403, 429):
+        gcode, gfinal, gbody = once("GET")
         if gcode is None:
             # Timeouts and transport errors are not treated as dead.
-            code, final = None, url
+            if code is None:
+                code, final, body = None, url, ""
         else:
-            code, final = gcode, gfinal
-    kind = "dead" if code in (404, 410) else "ok"
+            code, final, body = gcode, gfinal, gbody
+    kind = "dead" if code in (404, 410) or (code == 200 and expired_posting_body(body)) else "ok"
     result = (kind, code, final)
     if cache is not None:
         cache[url] = result
     return result
 
 def annotate_dead_links(leads, slugs_by_board=None, check_fn=None, workers=8):
-    """HEAD/GET each lead URL. On 404/410, try a known careers fallback; else note 'link may be dead'."""
+    """HEAD/GET each lead URL. On 404/410 or a closed-job 200 page, try a known careers fallback; else note 'link may be dead'."""
     slugs_by_board = slugs_by_board or {}
     cache = {}
 

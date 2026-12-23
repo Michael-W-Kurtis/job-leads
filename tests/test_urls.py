@@ -122,13 +122,18 @@ class ExtractAndMatch(unittest.TestCase):
 
 
 class FakeResponse:
-    def __init__(self, code, url):
+    def __init__(self, code, url, body=""):
         self.status = code
         self._url = url
+        self._body = body.encode("utf-8") if isinstance(body, str) else (body or b"")
     def geturl(self):
         return self._url
     def getcode(self):
         return self.status
+    def read(self, n=-1):
+        if n is None or n < 0:
+            return self._body
+        return self._body[:n]
     def __enter__(self):
         return self
     def __exit__(self, *a):
@@ -136,20 +141,28 @@ class FakeResponse:
 
 
 def make_urlopen(mapping):
-    """mapping[url][method] -> code or Exception instance/class."""
+    """mapping[url][method] -> code, (code, body), or Exception instance/class."""
     calls = []
     def urlopen(req, timeout=None):
         url = req.full_url
         method = getattr(req, "get_method", lambda: "GET")()
         calls.append((method, url))
         action = mapping.get(url, {}).get(method, mapping.get(url, {}).get("*", 200))
+        body = ""
+        final = url
+        if isinstance(action, tuple):
+            action, extra = action[0], action[1]
+            if isinstance(extra, str) and extra.startswith("http"):
+                final = extra
+            else:
+                body = extra
         if isinstance(action, Exception):
             raise action
         if isinstance(action, type) and issubclass(action, Exception):
             raise action()
         if isinstance(action, int) and action >= 400:
             raise urllib.error.HTTPError(url, action, "err", hdrs=None, fp=BytesIO())
-        return FakeResponse(action, url)
+        return FakeResponse(action, final, body)
     urlopen.calls = calls
     return urlopen
 
@@ -188,7 +201,8 @@ class LinkCheck(unittest.TestCase):
         a = fj.link_status("https://ex/job", cache=cache, urlopen=opener)
         b = fj.link_status("https://ex/job", cache=cache, urlopen=opener)
         self.assertEqual(a, b)
-        self.assertEqual(len(opener.calls), 1)
+        # HEAD 200 is followed by GET so a closed-job body can be read.
+        self.assertEqual(len(opener.calls), 2)
 
     def test_dead_link_uses_company_fallback(self):
         leads = [{"id": "ab:cursor:abc", "title": "Field Engineer",
@@ -219,6 +233,58 @@ class LinkCheck(unittest.TestCase):
                   "url": "https://example.com/job", "notes": "ok"}]
         fj.annotate_dead_links(leads, check_fn=lambda url: ("ok", 403, url))
         self.assertEqual(leads[0]["notes"], "ok")
+
+    def test_soft_404_dice_closed_body_is_dead(self):
+        opener = make_urlopen({
+            "https://www.dice.com/job-detail/technipros": {
+                "HEAD": 200,
+                "GET": (200, "Sorry this job is no longer available."),
+            }
+        })
+        kind, code, _ = fj.link_status("https://www.dice.com/job-detail/technipros", urlopen=opener)
+        self.assertEqual((kind, code), ("dead", 200))
+
+    def test_soft_404_pwc_closed_body_is_dead(self):
+        opener = make_urlopen({
+            "https://jobs-us.pwc.com/job/123": {
+                "HEAD": 200,
+                "GET": (200, "This job is no longer available. This position is no longer accepting applications."),
+            }
+        })
+        kind, code, _ = fj.link_status("https://jobs-us.pwc.com/job/123", urlopen=opener)
+        self.assertEqual((kind, code), ("dead", 200))
+
+    def test_live_200_body_is_ok(self):
+        opener = make_urlopen({
+            "https://ex/job": {
+                "HEAD": 200,
+                "GET": (200, "Apply now. The hiring team is reviewing applications."),
+            }
+        })
+        kind, code, _ = fj.link_status("https://ex/job", urlopen=opener)
+        self.assertEqual((kind, code), ("ok", 200))
+
+    def test_follows_redirect_final_url(self):
+        opener = make_urlopen({
+            "https://ex/redirect": {
+                "HEAD": 200,
+                "GET": (200, "https://ex/final"),
+            },
+            "https://ex/final": {"HEAD": 200, "GET": (200, "Open role")},
+        })
+        kind, code, final = fj.link_status("https://ex/redirect", urlopen=opener)
+        self.assertEqual((kind, code, final), ("ok", 200, "https://ex/final"))
+
+    def test_closed_and_expired_phrases(self):
+        for body in (
+            "This job is closed.",
+            "This position is closed.",
+            "This posting has expired.",
+            "Sorry this job is no longer available.",
+        ):
+            self.assertTrue(fj.expired_posting_body(body), body)
+        self.assertFalse(fj.expired_posting_body("We are no longer a startup."))
+        self.assertFalse(fj.expired_posting_body("Apply before the listing ages out."))
 
 
 if __name__ == "__main__":

@@ -376,8 +376,9 @@ class AdzunaVolume(unittest.TestCase):
                                         "area": ["US", "New Jersey", "Morris County", "Parsippany Troy Hills"]}})
         self.assertEqual((j["lat"], j["lon"]), (40.86, -74.41))
         self.assertEqual(j["area"][1], "New Jersey")
+        self.assertEqual(j["url"], "https://www.adzuna.com/details/5")
         self.assertNotIn("abc123", j["url"])
-        self.assertIn("utm_medium=api", j["url"])
+        self.assertNotIn("utm_medium=api", j["url"])
 
     def test_new_jersey_adzuna_label_without_state_is_kept(self):
         j = fj.adzuna_job({"id": 6, "title": "NOC Technician", "created": TODAY + "T00:00:00Z",
