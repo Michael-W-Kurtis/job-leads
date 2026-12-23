@@ -35,7 +35,7 @@ class Normalize(unittest.TestCase):
         self.assertEqual(j["title"], "Linux Systems Administrator")
         self.assertEqual(j["company"], "Example Ops")
         self.assertEqual(j["location"], "New York, New York")
-        self.assertEqual(j["url"], "https://www.adzuna.com/jobs/land/ad/129698749")
+        self.assertEqual(j["url"], "https://www.adzuna.com/details/129698749")
         self.assertEqual(j["posted"], "2026-11-20")
         self.assertEqual(j["salary"], "$80,000–$95,000")
         self.assertEqual(j["source"], "Adzuna")
